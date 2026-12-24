@@ -83,5 +83,5 @@ A.listen('init', () => {
   let to = 0; $('#q').oninput = x => { term = x.target.value; clearTimeout(to); to = setTimeout(() => { list(); drawWeb(); }, 120); }; $('#f-q').onsubmit = x => { x.preventDefault(); goWeb(); }; $('#b-open').onclick = A.pickFile;
 });
 A.listen('boot', () => { term = $('#q').value; list(); drawWeb(); if (A.tab === 'buscar') preview(isXmas() ? 'arbol' : 'cohete', {}, true); });
-A.listen('tab', t => { if (t === 'buscar') { const p = prev || { id: isXmas() ? 'arbol' : 'cohete', p: {} }; setTimeout(() => { if (A.tab === 'buscar') preview(p.id, p.p, true); }); } });
+A.listen('tab', t => { if (t === 'buscar') setTimeout(() => { if (A.tab !== 'buscar') return; const p = prev || { id: isXmas() ? 'arbol' : 'cohete', p: {} }; preview(p.id, p.p, true); }); });
 })();

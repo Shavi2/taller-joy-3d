@@ -21,15 +21,22 @@ def bajar(url):
         return r.read()
 
 
+GOOGLE = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
+COMUN = "This Font Software is licensed under the SIL Open Font License, Version 1.1."
+
+
 def licencia(letra):
-    """El texto de la licencia de una letra, esté en la carpeta que esté del repositorio de Google Fonts."""
-    for ruta in (f"ofl/{letra}/OFL.txt", f"apache/{letra}/LICENSE.txt", f"ofl/{letra}/LICENSE.txt"):
-        try:
-            return bajar("https://raw.githubusercontent.com/google/fonts/main/" + ruta).decode("utf-8")
-        except urllib.error.HTTPError as e:
-            if e.code != 404:
-                raise
-    raise SystemExit(f"No encuentro la licencia de «{letra}» en github.com/google/fonts")
+    """La licencia de una letra. Si su carpeta no trae el texto, se arma con su copyright y el texto común de la OFL."""
+    try:
+        return bajar(f"{GOOGLE}{letra}/OFL.txt").decode("utf-8")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    datos = bajar(f"{GOOGLE}{letra}/METADATA.pb").decode("utf-8")
+    if not re.search(r'^license: "OFL"', datos, re.M):
+        raise SystemExit(f"«{letra}» no tiene licencia OFL: revisa si se puede incluir")
+    comun = bajar(f"{GOOGLE}bangers/OFL.txt").decode("utf-8")
+    return re.search(r'copyright: "([^"]+)"', datos).group(1) + "\n\n" + comun[comun.index(COMUN):]
 
 
 if SALIDA.exists():

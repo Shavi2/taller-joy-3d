@@ -1,0 +1,98 @@
+name: APK de Android
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Preparar la página
+        run: python3 android/web.py
+      - name: Traer la clave de firma
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: android/clave.sh
+      - name: Compilar
+        working-directory: android
+        run: gradle assembleRelease assembleDebug --no-daemon
+      - name: Comprobar la firma
+        run: |
+          mkdir -p salida
+          cp android/app/build/outputs/apk/release/app-release.apk salida/Taller-JOY.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk salida/pruebas.apk
+          firma=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner" verify --print-certs salida/Taller-JOY.apk | grep -m 1 -o 'SHA-256 digest: .*' | cut -d ' ' -f 3)
+          echo "Huella de la firma: $firma"
+          if [ -s android/huella.txt ] && [ "$(tr -d '[:space:]' < android/huella.txt)" != "$firma" ]; then
+            echo "::error::La firma no es la de siempre (android/huella.txt)"; exit 1
+          fi
+          ls -l salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: salida
+
+  probar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: salida
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: pip install websocket-client
+      - name: Probar en un móvil emulado
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 android/probar.py salida/pruebas.apk salida/Taller-JOY.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: capturas
+
+  publicar:
+    needs: probar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: salida
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          printf '%s\n' "1. En el móvil, descarga **Taller-JOY.apk**, aquí abajo." "2. Ábrelo. Android pedirá permiso para instalar apps desde el navegador: acéptalo solo para esta instalación." "3. Para actualizar, instala la versión nueva encima: tus modelos se conservan." "" "Necesita Android 8 o posterior. No pide ningún permiso ni usa internet." > notas.md
+          gh release create "v1.${{ github.run_number }}" salida/Taller-JOY.apk --target "${{ github.sha }}" --title "Taller JOY 1.${{ github.run_number }}" --notes-file notas.md --latest

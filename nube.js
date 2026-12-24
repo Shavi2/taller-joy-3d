@@ -8,10 +8,19 @@ let sample = null, dl = null, db = null, uid = null, dict = null, canImg = false
 /* ── Descargar ── */
 A.save = async (name, data) => {
   const blob = new Blob([data], { type: 'application/octet-stream' }), kb = blob.size / 1024;
+  if (self.TallerAndroid) return enAndroid(name, blob);
   if (!dl) { if (self.claude) return A.toast('Esta vista no deja guardar archivos. Abre la app en el navegador o en la app de Claude.'); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return A.toast('Descargado: ' + name); }
   try { await dl.save({ filename: name, data: blob }); A.toast('Guardado «' + name + '» (' + (kb > 1024 ? mm(kb / 1024) + ' MB' : Math.ceil(kb) + ' KB') + '). Ábrelo desde la app X-MAKER.'); }
   catch (e) { const m = { declined: null, rate_limited: 'Espera unos segundos y vuelve a pulsar.', too_large: 'El archivo es demasiado grande para guardarlo desde aquí.', host_unavailable: 'Esta app no puede guardar archivos. Abre el taller en el navegador.' }[e && e.code]; if (m !== null) A.toast(m || 'No se ha podido guardar. Vuelve a intentarlo.'); }
 };
+
+/* App de Android: el archivo pasa en trozos, de un tamaño múltiplo de 3 para poder unirlos en base64, y se guarda en Descargas */
+async function enAndroid(name, blob) {
+  const P = self.TallerAndroid, T = 3 * 262144;
+  try { P.empezar(); for (let i = 0; i < blob.size; i += T) P.trozo(b64(new Uint8Array(await blob.slice(i, i + T).arrayBuffer()))); const r = P.guardar(name); if (!r) throw new Error('no guardado'); if (r !== '?') A.guardado(r, 'Descargas, carpeta Taller JOY'); } // «?»: Android está preguntando dónde
+  catch (e) { console.error(e); A.toast('No se ha podido guardar. Mira si queda sitio en el móvil.'); }
+}
+A.guardado = (name, donde) => A.toast('Guardado «' + name + '»' + (donde ? ' en ' + donde : '') + '.', ['Compartir', () => self.TallerAndroid.compartir()]);
 
 /* ── Mensajes de error de Claude ── */
 A.why = (e, k) => ({ not_granted: 'Has dicho que no a usar Claude aquí. Recarga la página si cambias de idea.', sampling_disabled: 'Claude no está disponible en esta cuenta.', rate_limited: e.reason === 'usage_limit' ? 'Has llegado al límite de uso de Claude. Vuelve a probar más tarde.' : 'Demasiadas peticiones seguidas. Espera un minuto y prueba otra vez.', session_expired: 'Tu sesión ha caducado. Vuelve a entrar en Claude.', refused: 'Claude no puede ayudar con eso. Prueba con otra idea.', image_rejected: 'Esa imagen no sirve. Usa una foto JPG o PNG más pequeña.', prompt_too_large: 'Hay demasiadas piezas para mandarlas a Claude. Agrupa algunas o empieza de nuevo.' })[e && e.code] || (k === 'buscar' ? 'La búsqueda no ha salido bien. Inténtalo otra vez o entra en una de estas webs.' : 'No ha salido bien. Inténtalo otra vez o explícalo con otras palabras.');
@@ -165,6 +174,7 @@ async function open(q) { const N = JSON.parse(q.scene), need = new Map(q.parts |
 
 /* ── Encender lo que haya ── */
 A.listen('init', () => {
+  $('#app').classList.toggle('sin-claude', !self.claude); // fuera de Claude no hay a quién pedírselo
   $('#ai').onsubmit = create; $('#ai-t').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !A.small()) { e.preventDefault(); $('#ai').requestSubmit(); } }; $('#b-save').onclick = saveNow; $('#b-mis').onclick = mine; $('#ai-foto').onclick = () => $('#file-ai').click(); $('#file-ai').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setFoto(f); }; $('#ai-ej').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('#ai-t').value = b.textContent; $('#ai-blk').checked = 'blk' in b.dataset; $('#ai-mod').checked = false; $('#ai-t').focus(); }; $('#ai-go').disabled = true; if (self.claude) say('Conectando con Claude…'); connect();
 });
 function connect() {

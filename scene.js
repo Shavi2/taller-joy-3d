@@ -144,5 +144,5 @@ function group(nodes) {
 }
 function boundsAll(L) { const B = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; L.forEach(n => { const b = bounds(n); for (let i = 0; i < 3; i++) { B[i] = Math.min(B[i], b[i]); B[i + 3] = Math.max(B[i + 3], b[i + 3]); } }); return L.length ? B : [0, 0, 0, 0, 0, 0]; }
 
-root.S = { OPC, COL, colOf, FONTS, nid, textInfo, T, useFont, loadFonts, MESH, CACHE, leaf, keyOf, isBox, fijo, rejilla, setBrick, tree, parts, genKids, full, place, bounds, boundsAll, meshNow, natural, sizeNow, setSize, ask, ensure, final, explode, group, scaleOpts, scaleOf };
+root.S = { get conWorker() { return !!W; }, OPC, COL, colOf, FONTS, nid, textInfo, T, useFont, loadFonts, MESH, CACHE, leaf, keyOf, isBox, fijo, rejilla, setBrick, tree, parts, genKids, full, place, bounds, boundsAll, meshNow, natural, sizeNow, setSize, ask, ensure, final, explode, group, scaleOpts, scaleOf };
 })(self);

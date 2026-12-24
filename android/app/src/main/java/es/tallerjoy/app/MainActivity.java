@@ -1,0 +1,385 @@
+package es.tallerjoy.app;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Enseña la página de la app, que va dentro del APK, y le presta lo que un navegador no le daría aquí:
+ * guardar en Descargas, compartir, abrir archivos de otras apps y el botón Atrás.
+ */
+public class MainActivity extends Activity {
+
+    private static final String TAG = "TallerJOY";
+    /** Dirección reservada por Google para esto: nunca sale a internet. */
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final int ELEGIR = 1;
+    private static final int CREAR = 2;
+
+    private WebView web;
+    private boolean lista;                          // la página ya puede recibir archivos
+    private ValueCallback<Uri[]> eligiendo;         // la página espera a que se elija un archivo
+    private final List<Uri> entrantes = Collections.synchronizedList(new ArrayList<>()); // abiertos desde otra app
+    private int entregados;
+    private volatile File salida;                   // archivo que la página está guardando
+    private volatile String salidaNombre;
+    private volatile Uri ultimo;                    // último archivo guardado, para compartirlo
+
+    @Override
+    protected void onCreate(Bundle estado) {
+        super.onCreate(estado);
+        boolean pruebas = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        WebView.setWebContentsDebuggingEnabled(pruebas);
+        crearWeb();
+        if (estado == null) recoger(getIntent());
+    }
+
+    private void crearWeb() {
+        lista = false;
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true); // «Mis modelos» y el diseño a medias
+        s.setAllowFileAccess(false);
+        s.setTextZoom(100);
+        web.setBackgroundColor(getColor(R.color.papel));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setWebViewClient(new Pagina());
+        web.setWebChromeClient(new Ventana());
+        web.addJavascriptInterface(new Puente(), "TallerAndroid");
+        setContentView(web);
+        web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        recoger(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("!!(window.App && App.atras && App.atras())", v -> {
+            if (!"true".equals(v)) moveTaskToBack(true);
+        });
+    }
+
+    /* ── Archivos que llegan de otra app ── */
+
+    private void recoger(Intent i) {
+        if (i == null || i.getAction() == null) return;
+        List<Uri> nuevos = new ArrayList<>();
+        switch (i.getAction()) {
+            case Intent.ACTION_VIEW:
+                if (i.getData() != null) nuevos.add(i.getData());
+                break;
+            case Intent.ACTION_SEND: {
+                Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (u != null) nuevos.add(u);
+                break;
+            }
+            case Intent.ACTION_SEND_MULTIPLE: {
+                List<Uri> l = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (l != null) nuevos.addAll(l);
+                break;
+            }
+            default:
+                return;
+        }
+        for (Uri u : nuevos) if (ContentResolver.SCHEME_CONTENT.equals(u.getScheme())) entrantes.add(u);
+        entregar();
+    }
+
+    private void entregar() {
+        if (!lista || entregados >= entrantes.size()) return;
+        JSONArray l = new JSONArray();
+        try {
+            for (; entregados < entrantes.size(); entregados++) {
+                l.put(new JSONObject().put("url", "/abrir/" + entregados).put("name", nombre(entrantes.get(entregados))));
+            }
+        } catch (JSONException e) {
+            Log.e(TAG, "archivo entrante", e);
+        }
+        web.evaluateJavascript("App.recibir(" + l + ")", null);
+    }
+
+    private String nombre(Uri u) {
+        try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "sin nombre: " + u, e);
+        }
+        String n = u.getLastPathSegment();
+        return n == null ? "modelo.stl" : n;
+    }
+
+    /* ── La página ── */
+
+    private class Pagina extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            if (!HOST.equals(r.getUrl().getHost())) return null;
+            String p = String.valueOf(r.getUrl().getPath());
+            try {
+                if (p.startsWith("/abrir/")) {
+                    InputStream i = getContentResolver().openInputStream(entrantes.get(Integer.parseInt(p.substring(7))));
+                    if (i == null) throw new IOException("vacío");
+                    return respuesta(200, "OK", "application/octet-stream", i);
+                }
+                return respuesta(200, "OK", tipo(p), getAssets().open(p.substring(1)));
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "no está: " + p, e);
+                return respuesta(404, "Not Found", "text/plain", new ByteArrayInputStream(new byte[0]));
+            }
+        }
+
+        private WebResourceResponse respuesta(int codigo, String motivo, String tipo, InputStream datos) {
+            return new WebResourceResponse(tipo, tipo.startsWith("text/") ? "utf-8" : null, codigo, motivo,
+                    Collections.singletonMap("Cache-Control", "no-cache"), datos);
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            if (HOST.equals(r.getUrl().getHost())) return false;
+            abrir(new Intent(Intent.ACTION_VIEW, r.getUrl()), "No hay ningún navegador para abrir esa web.");
+            return true;
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String url) {
+            lista = true;
+            entregar();
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            Log.e(TAG, "la página se ha cerrado; vuelve a abrirse con lo guardado");
+            ((ViewGroup) v.getParent()).removeView(v);
+            v.destroy();
+            crearWeb();
+            return true;
+        }
+    }
+
+    private static String tipo(String ruta) {
+        switch (ruta.substring(ruta.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
+            case "html": return "text/html";
+            case "css": return "text/css";
+            case "js": return "text/javascript";
+            case "txt": return "text/plain";
+            case "webp": return "image/webp";
+            case "woff2": return "font/woff2";
+            default: return "application/octet-stream";
+        }
+    }
+
+    private void abrir(Intent i, String fallo) {
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, fallo, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private class Ventana extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> respuesta, FileChooserParams p) {
+            if (eligiendo != null) eligiendo.onReceiveValue(null);
+            eligiendo = respuesta;
+            boolean imagen = false;
+            for (String t : p.getAcceptTypes()) if (t.startsWith("image/")) imagen = true;
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(imagen ? "image/*" : "*/*") // los móviles no reconocen .stl ni .3mf como tipo
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            try {
+                startActivityForResult(i, ELEGIR);
+                return true;
+            } catch (ActivityNotFoundException e) {
+                eligiendo = null;
+                return false;
+            }
+        }
+
+        @Override
+        public boolean onConsoleMessage(ConsoleMessage m) {
+            Log.println(m.messageLevel() == ConsoleMessage.MessageLevel.ERROR ? Log.ERROR : Log.INFO, TAG,
+                    m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+            return true;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int que, int resultado, Intent datos) {
+        super.onActivityResult(que, resultado, datos);
+        boolean bien = resultado == RESULT_OK && datos != null;
+        if (que == ELEGIR && eligiendo != null) {
+            List<Uri> l = new ArrayList<>();
+            ClipData c = bien ? datos.getClipData() : null;
+            if (c != null) for (int i = 0; i < c.getItemCount(); i++) l.add(c.getItemAt(i).getUri());
+            else if (bien && datos.getData() != null) l.add(datos.getData());
+            eligiendo.onReceiveValue(l.isEmpty() ? null : l.toArray(new Uri[0]));
+            eligiendo = null;
+        } else if (que == CREAR && bien && datos.getData() != null) {
+            Uri u = datos.getData();
+            try (OutputStream o = getContentResolver().openOutputStream(u)) {
+                copiar(salida, o);
+                ultimo = u;
+                web.evaluateJavascript("App.guardado(" + JSONObject.quote(nombre(u)) + ")", null);
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "al guardar", e);
+                Toast.makeText(this, "No se ha podido guardar.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private static void copiar(File de, OutputStream a) throws IOException {
+        if (a == null) throw new IOException("sin destino");
+        try (InputStream i = new FileInputStream(de)) {
+            byte[] b = new byte[65536];
+            for (int n; (n = i.read(b)) > 0; ) a.write(b, 0, n);
+        }
+    }
+
+    /** Lo que la página puede pedir: ver enAndroid() en nube.js. */
+    private class Puente {
+        private OutputStream out;
+
+        @JavascriptInterface
+        public synchronized void empezar() throws IOException {
+            if (out != null) out.close();
+            salida = new File(getCacheDir(), "salida");
+            out = new FileOutputStream(salida);
+        }
+
+        @JavascriptInterface
+        public synchronized void trozo(String base64) throws IOException {
+            out.write(Base64.decode(base64, Base64.DEFAULT));
+        }
+
+        /** Devuelve el nombre con el que ha quedado, «?» si Android está preguntando dónde, o nada si falla. */
+        @JavascriptInterface
+        public synchronized String guardar(String nombre) throws IOException {
+            out.close();
+            out = null;
+            salidaNombre = nombre.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").trim();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return enDescargas();
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(formato(salidaNombre))
+                        .putExtra(Intent.EXTRA_TITLE, salidaNombre);
+                try {
+                    startActivityForResult(i, CREAR);
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "No se ha podido guardar.", Toast.LENGTH_LONG).show();
+                }
+            });
+            return "?";
+        }
+
+        @JavascriptInterface
+        public void compartir() {
+            Uri u = ultimo;
+            if (u == null) return;
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND)
+                        .setType(formato(salidaNombre))
+                        .putExtra(Intent.EXTRA_STREAM, u)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(ClipData.newRawUri(salidaNombre, u));
+                abrir(Intent.createChooser(i, null), "No hay ninguna app para compartirlo.");
+            });
+        }
+
+        private String formato(String nombre) {
+            return nombre.toLowerCase(Locale.ROOT).endsWith(".zip") ? "application/zip" : "application/octet-stream";
+        }
+
+        private String enDescargas() {
+            ContentResolver r = getContentResolver();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, salidaNombre);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, formato(salidaNombre));
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Taller JOY");
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri u = null;
+            try {
+                u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) throw new IOException("Descargas no responde");
+                try (OutputStream o = r.openOutputStream(u)) {
+                    copiar(salida, o);
+                }
+                v.clear();
+                v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                r.update(u, v, null, null);
+                ultimo = u;
+                return nombre(u);
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "al guardar en Descargas", e);
+                if (u != null) r.delete(u, null, null);
+                return null;
+            }
+        }
+    }
+}

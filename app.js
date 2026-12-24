@@ -70,7 +70,7 @@ A.show = (tab, quiet) => {
 };
 /* Encuadre: el cubo de 120 mm entero, dejando sitio a lo que tapa el panel */
 function frame(move) {
-  const v = A.view; if (!v || v.dead) return; const w = v.c.clientWidth || 600, h = v.c.clientHeight || 500, as = w / h, small = A.small(), b = A.tab === 'buscar' ? (small ? 112 : 128) : A.tab === 'crear' ? (small ? 24 : Math.max(150, $('#ai').offsetHeight + 30)) : small ? 84 : 92, t = small ? 6 : 16;
+  const v = A.view; if (!v || v.dead) return; const w = v.c.clientWidth || 600, h = v.c.clientHeight || 500, as = w / h, small = A.small(), b = A.tab === 'buscar' ? (small ? 112 : 128) : A.tab === 'crear' ? (small ? 24 : $('#ai').offsetHeight ? Math.max(150, $('#ai').offsetHeight + 30) : 40) : small ? 84 : 92, t = small ? 6 : 16;
   v.shift = [0, -(b - t) / h]; const tv = Math.tan(v.fov(as) / 2), g = { t: [0, 0, 54], yaw: -.6, pit: .44, d: Math.max(97 * h / (tv * Math.max(120, h - b - t)), 90 * h / (tv * .94 * w)) }; v.home = g; if (move) v.go(g); else v.draw();
 }
 A.frame = frame;
@@ -238,6 +238,12 @@ A.start = () => {
   const hot = self.claude && self.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ nodes: A.json().includes('"t":"mesh"') ? [] : A.nodes, name: A.name, tab: A.tab, q: $('#q').value }));
   if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data || null);
 };
+
+/* ── App de Android ── */
+/* Archivos que llegan de otra app: [{url, name}] */
+A.recibir = async L => { try { const F = []; for (const q of L) { const r = await fetch(q.url); if (!r.ok) throw new Error('no se puede leer'); F.push(new File([await r.arrayBuffer()], q.name)); } $$('dialog[open]').forEach(d => d.close()); await A.openFiles(F); } catch (e) { console.error(e); A.toast('No he podido abrir ese archivo. Guárdalo en el móvil y pulsa Abrir archivo.'); } };
+/* Botón Atrás: cierra lo que esté abierto o vuelve a Buscar; false si ya no queda nada que deshacer */
+A.atras = () => { const d = $('#dlg'); if (d.open) d.close(); else if (A.fin) A.toggleFin(false); else if (A.tab === 'crear' && A.sel.size) A.select([]); else if (A.tab !== 'buscar') A.show('buscar'); else return false; return true; };
 
 /* ── Archivos ── */
 A.openFiles = async files => {

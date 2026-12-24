@@ -5,6 +5,7 @@ Uso: python3 android/web.py
 import pathlib
 import re
 import shutil
+import urllib.error
 import urllib.request
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -18,6 +19,17 @@ LICENCIAS = ["mplusrounded1c", "alfaslabone", "bangers", "blackopsone", "pacific
 def bajar(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=NAVEGADOR), timeout=60) as r:
         return r.read()
+
+
+def licencia(letra):
+    """El texto de la licencia de una letra, esté en la carpeta que esté del repositorio de Google Fonts."""
+    for ruta in (f"ofl/{letra}/OFL.txt", f"apache/{letra}/LICENSE.txt", f"ofl/{letra}/LICENSE.txt"):
+        try:
+            return bajar("https://raw.githubusercontent.com/google/fonts/main/" + ruta).decode("utf-8")
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+    raise SystemExit(f"No encuentro la licencia de «{letra}» en github.com/google/fonts")
 
 
 if SALIDA.exists():
@@ -46,7 +58,7 @@ for url in enlaces:
 familias = {re.search(r"font-family:\s*'([^']+)'", r).group(1) for r in reglas}
 assert len(familias) == len(LICENCIAS), f"faltan letras: {sorted(familias)}"
 (SALIDA / "fuentes/fuentes.css").write_text("\n".join(reglas) + "\n", "utf-8")
-textos = [bajar(f"https://raw.githubusercontent.com/google/fonts/main/ofl/{k}/OFL.txt").decode("utf-8") for k in LICENCIAS]
+textos = [licencia(k) for k in LICENCIAS]
 (SALIDA / "fuentes/LICENCIAS.txt").write_text(("\n\n" + "=" * 70 + "\n\n").join(textos), "utf-8")
 
 for k, url in enumerate(enlaces):

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Taller JOY 3D</title>
+<meta name="claude:search" content="App para la impresora 3D X-MAKER JOY: buscar modelos 3D, crear piezas y bloques encajables, y comprobar que caben en 120 × 120 × 120 mm. Se elige un modelo propio o se busca en internet, se edita con formas, textos, dibujos o pidiéndoselo a Claude, y se descarga en STL. Vista 3D con la cama de la impresora sobre fondo celeste y botones amarillos por capas. También: editor 3D, buscador de STL, generador de llaveros, ladrillos de construcción, coches, castillos y casas de bloques con ruedas, ventanas y tejados.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bangers&family=Black+Ops+One&family=Pacifico&family=Press+Start+2P&family=Titan+One&display=swap">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+<symbol id="i-crear" viewBox="0 0 24 24"><path d="M12 3 4 7.4v9.2L12 21l8-4.4V7.4zM4.3 7.6 12 12l7.7-4.4M12 12v8.6"/></symbol>
+<symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M4 20h16M6 16.5h12M7.5 13h9M12 3v4M9.5 3h5l-.6 4.2L12 9.4l-1.900-2.200z"/></symbol>
+<symbol id="i-carpeta" viewBox="0 0 24 24"><path d="M3.500 6.500h6l2 2.500h9v10h-17z"/></symbol>
+<symbol id="i-atras" viewBox="0 0 24 24"><path d="M8 5 3.500 9.500 8 14M4 9.500h9.500a5.500 5.500 0 0 1 0 11H9"/></symbol>
+<symbol id="i-rehacer" viewBox="0 0 24 24"><path d="m16 5 4.500 4.500L16 14M20 9.500h-9.500a5.500 5.500 0 0 0 0 11H15"/></symbol>
+<symbol id="i-basura" viewBox="0 0 24 24"><path d="M4 6.500h16M9 6.500V4h6v2.500M6.500 6.500l1 13.500h9l1-13.500M10 10.500v6M14 10.500v6"/></symbol>
+<symbol id="i-copiar" viewBox="0 0 24 24"><path d="M8.500 8.500h11v11h-11zM5 15.500H4.500v-11h11V5"/></symbol>
+<symbol id="i-espejo" viewBox="0 0 24 24"><path d="M12 3v18M9 7 3.500 17.500H9zM15 7l5.500 10.500H15z"/></symbol>
+<symbol id="i-centro" viewBox="0 0 24 24"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="2.200"/></symbol>
+<symbol id="i-cama" viewBox="0 0 24 24"><path d="M4 20h16M12 4v11M7.500 10.500 12 15l4.500-4.500"/></symbol>
+<symbol id="i-grupo" viewBox="0 0 24 24"><path d="M4 4h9v9H4zM11 11h9v9h-9z"/></symbol>
+<symbol id="i-separar" viewBox="0 0 24 24"><path d="M3.500 3.500h7v7h-7zM13.500 13.500h7v7h-7zM15 5l4 0M17 3v4"/></symbol>
+<symbol id="i-candado" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></symbol>
+<symbol id="i-abierto" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.800-1.200"/></symbol>
+<symbol id="i-micro" viewBox="0 0 24 24"><path d="M9 11V6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></symbol>
+<symbol id="i-foto" viewBox="0 0 24 24"><path d="M3.500 7.500h4L9 5h6l1.500 2.500h4v12h-17z"/><circle cx="12" cy="13" r="3.600"/></symbol>
+<symbol id="i-lapiz" viewBox="0 0 24 24"><path d="m4 20 1-4.500L16 4.500l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/></symbol>
+<symbol id="i-imagen" viewBox="0 0 24 24"><path d="M3.500 5h17v14h-17zM4 16l5-5 4.500 4.500L16 13l4.500 4.500"/><circle cx="15.500" cy="9" r="1.300"/></symbol>
+<symbol id="i-relieve" viewBox="0 0 24 24"><path d="M4 20V6l4-2v14l12-2V4L8 6M11 12.500l2.500-3 2 2.500 1.500-1.500"/></symbol>
+<symbol id="i-bajar" viewBox="0 0 24 24"><path d="M12 3.500V15M7 10.500l5 5 5-5M4.500 20h15"/></symbol>
+<symbol id="i-abrir" viewBox="0 0 24 24"><path d="M12 15.500V4M7 8.500l5-5 5 5M4.500 14v6h15v-6"/></symbol>
+<symbol id="i-casa" viewBox="0 0 24 24"><path d="M4 11.500 12 4l8 7.500M6 10v10h12V10"/></symbol>
+<symbol id="i-arriba" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM5 12h14M12 5v14"/></symbol>
+<symbol id="i-subir" viewBox="0 0 24 24"><path d="M12 20V4M6.500 9.500 12 4l5.500 5.500M6.500 14.500 12 20l5.500-5.500"/></symbol>
+<symbol id="i-girar" viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500M17.500 2.500v4.500H13"/></symbol>
+<symbol id="i-estirar" viewBox="0 0 24 24"><path d="M4 12h16M15.5 7.5 20 12l-4.500 4.500M8.500 7.500 4 12l4.500 4.500"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-si" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+<symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></symbol>
+<symbol id="i-guardar" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></symbol>
+<symbol id="i-chispa" viewBox="0 0 24 24"><path d="M12 3c.8 4.600 2.400 6.200 7 7-4.600.8-6.200 2.400-7 7-.8-4.600-2.400-6.200-7-7 4.600-.8 6.200-2.400 7-7zM19 16.500v4M17 18.500h4"/></symbol>
+<symbol id="i-fuera" viewBox="0 0 24 24"><path d="M10 5H5v14h14v-5M13 4h7v7M20 4l-9 9"/></symbol>
+</defs></svg>
+
+<div id="app" data-tab="buscar">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="l1" d="M4 24.500h24v4H4z"/><path class="l2" d="M6 18.500h20v4H6z"/><path class="l3" d="M9 12.500h14v4H9z"/><path class="l4" d="M13 3h6v3l-3 4-3-4z"/></svg><b>Taller JOY</b></div>
+    <nav class="tabs" role="tablist" aria-label="Secciones">
+      <button role="tab" id="tab-buscar" aria-controls="p-buscar" aria-selected="true"><svg><use href="#i-buscar"/></svg>Buscar</button>
+      <button role="tab" id="tab-crear" aria-controls="p-crear" aria-selected="false"><svg><use href="#i-crear"/></svg>Crear</button>
+      <button role="tab" id="tab-imprimir" aria-controls="p-imprimir" aria-selected="false"><svg><use href="#i-imprimir"/></svg>Imprimir</button>
+    </nav>
+    <div class="tools">
+      <button class="flat" id="b-inst" hidden><svg><use href="#i-bajar"/></svg><span>Instalar</span></button>
+      <button class="flat" id="b-mis"><svg><use href="#i-carpeta"/></svg><span>Mis modelos</span></button>
+      <claude-share></claude-share>
+    </div>
+  </header>
+
+  <main>
+    <section id="stage" aria-label="Vista 3D de la cama de 120 milímetros">
+      <canvas id="gl" tabindex="0" aria-label="Vista 3D. Arrastra para girar, rueda o pellizco para acercar."></canvas>
+      <div id="ov"></div>
+      <div class="bar tl" data-in="crear">
+        <button class="ic" id="b-undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)"><svg><use href="#i-atras"/></svg></button>
+        <button class="ic" id="b-redo" aria-label="Rehacer" title="Rehacer (Ctrl+Y)"><svg><use href="#i-rehacer"/></svg></button>
+        <button class="ic txt" id="b-fin" aria-pressed="false" title="Ver la pieza con los agujeros ya hechos"><svg><use href="#i-ojo"/></svg><span>Ver acabada</span></button>
+      </div>
+      <div class="bar tr">
+        <button class="ic" id="v-home" aria-label="Vista inicial" title="Vista inicial"><svg><use href="#i-casa"/></svg></button>
+        <button class="ic" id="v-top" aria-label="Ver desde arriba" title="Desde arriba"><svg><use href="#i-arriba"/></svg></button>
+        <button class="ic txt" id="b-save" data-in="crear" title="Guardar en Mis modelos"><svg><use href="#i-guardar"/></svg><span>Guardar</span></button>
+      </div>
+      <div class="capas" data-in="imprimir"><label for="capa">Capas</label><input id="capa" type="range" min="0" max="1000" value="1000" aria-label="Ver por capas"><output id="capa-o" for="capa"></output></div>
+      <div class="ficha" id="ficha" data-in="buscar"></div>
+      <div id="busy" hidden><i></i><span>Calculando…</span></div>
+      <p id="nogl" hidden>Este navegador no puede mostrar gráficos 3D (WebGL 2). Prueba con Chrome, Edge o Safari actualizados.</p>
+    </section>
+
+    <section id="p-buscar" class="panel" role="tabpanel" aria-labelledby="tab-buscar">
+      <form id="f-q" role="search">
+        <label class="big" for="q">¿Qué quieres imprimir?</label>
+        <div class="field"><svg aria-hidden="true"><use href="#i-buscar"/></svg><input id="q" type="search" placeholder="Dinosaurio, llavero, bloques…" autocomplete="off" enterkeyhint="search"><button class="go" id="b-web" type="submit">Buscar en internet</button></div>
+      </form>
+      <div class="chips" id="cats" role="group" aria-label="Tipos de modelo"></div>
+      <h2 id="h-lib">Listos para tu JOY</h2>
+      <div id="grid" class="grid"></div>
+      <section id="web" hidden aria-live="polite"></section>
+      <section class="drop" id="drop">
+        <svg aria-hidden="true"><use href="#i-abrir"/></svg>
+        <div><h3>¿Ya te has bajado un modelo?</h3><p>Ábrelo aquí: te digo si cabe, lo ajusto a 120 mm y lo paso a STL. Sirven STL, OBJ, 3MF y ZIP.</p></div>
+        <button class="btn" id="b-open" type="button">Abrir archivo</button>
+      </section>
+      <p class="pie">App hecha para la X-MAKER JOY, sin relación con AOSEED ni con marcas de bloques.</p>
+    </section>
+
+    <section id="p-crear" class="panel" role="tabpanel" aria-labelledby="tab-crear" hidden>
+      <div class="seg" id="seg-crear" role="group" aria-label="Herramientas"><button data-p="pal" aria-pressed="true">Formas</button><button data-p="insp" aria-pressed="false">Pieza</button><button data-p="ai" aria-pressed="false">Claude</button></div>
+      <div id="pal" class="sub"></div>
+      <div id="insp" class="sub"></div>
+      <form id="ai" class="sub">
+        <label for="ai-t" class="vh">Pídele una pieza a Claude</label>
+        <div class="ai-row"><textarea id="ai-t" rows="1" maxlength="1200" placeholder="Pídeselo a Claude: un dragón sentado…"></textarea>
+          <button type="button" class="ic" id="ai-mic" hidden aria-label="Dictar"><svg><use href="#i-micro"/></svg></button>
+          <button type="button" class="ic" id="ai-foto" hidden aria-label="Usar una foto o un dibujo" title="Usar una foto o un dibujo"><svg><use href="#i-foto"/></svg></button>
+          <button class="go" id="ai-go" type="submit">Crear</button></div>
+        <div class="ai-opt"><label class="tick"><input type="checkbox" id="ai-mod"><span>Cambiar lo que hay</span></label><label class="tick"><input type="checkbox" id="ai-blk"><span>Con bloques encajables</span></label><label class="tick"><input type="checkbox" id="ai-pro"><span>Pensar más</span></label><span id="ai-img" hidden></span></div>
+        <p id="ai-say" role="status"></p>
+        <div id="ai-ej"><h3>Ideas para empezar</h3><div class="chips"><button type="button">Un dragón sentado</button><button type="button">Un soporte de móvil con forma de gato</button><button type="button">Un coche de carreras con el número 7</button><button type="button" data-blk>Un castillo pequeño de bloques</button></div></div>
+      </form>
+    </section>
+
+    <section id="p-imprimir" class="panel" role="tabpanel" aria-labelledby="tab-imprimir" hidden></section>
+  </main>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="soltar" hidden><p>Suelta el archivo para abrirlo</p></div>
+<input type="file" id="file" accept=".stl,.obj,.3mf,.zip" hidden>
+<input type="file" id="file-img" accept="image/*" hidden>
+<input type="file" id="file-ai" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+<dialog id="dlg"></dialog>
+
+<script src="kernel.js"></script>
+<script src="view.js"></script>
+<script src="scene.js"></script>
+<script src="library.js"></script>
+<script src="app.js"></script>
+<script src="crear.js"></script>
+<script src="buscar.js"></script>
+<script src="imprimir.js"></script>
+<script src="nube.js"></script>
+<script>App.start();</script>
+</body>
+</html>

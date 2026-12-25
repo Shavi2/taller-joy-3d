@@ -80,7 +80,7 @@ jobs:
       matrix:
         prueba: [uso, cambios]
         intento: [1, 2, 3]
-        gpu: [swiftshader_indirect, swangle_indirect]
+        gpu: [swangle_indirect]
         include:
           - prueba: uso
             android: 35

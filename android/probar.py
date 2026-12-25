@@ -44,9 +44,9 @@ class Pagina:
 
     def __init__(self):
         for _ in range(60):
-            s = re.findall(r"@(webview_devtools_remote_\d+)", adb("shell", "cat", "/proc/net/unix"))
-            if s:
-                adb("forward", "tcp:9222", f"localabstract:{s[-1]}")
+            pid = adb("shell", "pidof", APP)  # en el emulador, las demás apps también abren su puerto
+            if pid.isdigit() and f"@webview_devtools_remote_{pid}" in adb("shell", "cat", "/proc/net/unix"):
+                adb("forward", "tcp:9222", f"localabstract:webview_devtools_remote_{pid}")
                 try:
                     p = [q for q in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=10)) if "index.html" in q["url"]]
                     if p:
@@ -58,7 +58,8 @@ class Pagina:
                 except OSError:
                     pass
             time.sleep(2)
-        raise SystemExit("La página no aparece:\n" + adb("logcat", "-d", "-t", "200"))
+        foto("z-no-aparece")
+        raise RuntimeError(f"la página no aparece; delante está {arriba()}")
 
     def manda(self, metodo, **p):
         self.n += 1
@@ -141,7 +142,7 @@ def mata():
 def registro():
     """Lo que ha escrito la app en el registro de Android."""
     r = adb("logcat", "-d")
-    for linea in [x for x in r.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|Fatal signal|\sE\s+AndroidRuntime|es\.tallerjoy\.app.*has died|(Kill|Killing) .*es\.tallerjoy", x)][-40:]:
+    for linea in [x for x in r.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|Fatal signal|ANR in|\sE\s+AndroidRuntime|es\.tallerjoy\.app.*has died|(Kill|Killing|Start proc) .*es\.tallerjoy", x)][-40:]:
         print("   ", linea[:300])
     return r
 
@@ -298,7 +299,7 @@ def cambios():
     p.toca("#i-dl")
     time.sleep(3)
     ok(mata(), "Android cierra la app mientras se elige dónde guardar")
-    pulsa("Save")
+    ok(pulsa("Save"), "el selector sigue ahí")
     p = Pagina()
     ok(p.espera("document.querySelector('#toast').textContent.includes('Guardado «Dado')", 30), "y aun así guarda y avisa: " + str(p.js("document.querySelector('#toast').textContent")))
     bytes_ = re.findall(r"\s(\d+) \d{4}-\S+ \S+ \S*(?:Dado.*\.stl)", adb("shell", "ls -l /sdcard/Download/"))
@@ -308,7 +309,7 @@ def cambios():
     p.toca("[data-do=archivo]")
     time.sleep(3)
     ok(mata(), "Android cierra la app mientras se elige un archivo")
-    pulsa("Dado.stl")
+    ok(pulsa("Dado.stl"), "el selector sigue ahí")
     p = Pagina()
     ok(p.espera("App.nodes.length===1 && App.nodes[0].t==='mesh' && App.tab==='imprimir'", 40), "y aun así lo abre: " + str(p.js("App.name")))
 
@@ -322,6 +323,8 @@ def cambios():
 
 
 incompleta = False
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")  # «El launcher no responde» taparía la app
+time.sleep(30)  # recién arrancado, Android aún está cerrando y abriendo cosas
 try:
     cambios() if "--cambios" in sys.argv else pasos()
 except Exception as e:  # que siempre se vea qué ha pasado en el móvil
@@ -332,6 +335,6 @@ except Exception as e:  # que siempre se vea qué ha pasado en el móvil
         ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
     traceback.print_exc()
 if adb("get-state") == "device":
-    ok(not re.search(r"(Process:|Fatal signal).*tallerjoy|se ha cerrado por un fallo", registro()), "la app no ha fallado por dentro")
+    ok(not re.search(r"(Process:|Fatal signal|ANR in).*tallerjoy|se ha cerrado por un fallo", registro()), "la app no ha fallado por dentro")
 print("fallos:", fallos, "· prueba sin terminar" if incompleta else "")
 sys.exit(1 if fallos or incompleta else 0)

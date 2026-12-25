@@ -1,6 +1,8 @@
 """Prueba el APK en un Android de verdad (emulado): lo instala, lo usa como una persona y deja capturas en capturas/.
 
-Uso: python3 android/probar.py pruebas.apk Taller-JOY.apk   (necesita adb y pip install websocket-client)
+Uso, con adb y pip install websocket-client:
+    python3 android/probar.py pruebas.apk Taller-JOY.apk
+    python3 android/probar.py pruebas.apk --cambios
 """
 import json
 import pathlib
@@ -32,6 +34,8 @@ def ok(bien, texto):
 
 
 def foto(nombre):
+    libre = int(re.search(r"MemAvailable:\s+(\d+)", pathlib.Path("/proc/meminfo").read_text())[1]) // 1024
+    print(f"    [{nombre}; memoria libre: {libre} MB]", flush=True)
     (FOTOS / f"{nombre}.png").write_bytes(adb("exec-out", "screencap", "-p", crudo=True))
 
 
@@ -214,7 +218,7 @@ def pasos():
     p.toca("[data-do=archivo]")
     time.sleep(3)
     print("    selector:", en_pantalla()[:25])
-    ok(pulsa("bloques gris.stl") and p.espera("App.nodes.length===1 && App.nodes[0].t==='mesh' && App.tab==='imprimir'", 40), "«Archivo 3D» abre un STL elegido en el móvil: " + str(p.js("App.name")))
+    ok(pulsa("Taller JOY") and pulsa("bloques gris.stl") and p.espera("App.nodes.length===1 && App.nodes[0].t==='mesh' && App.tab==='imprimir'", 40), "«Archivo 3D» abre un STL elegido en el móvil: " + str(p.js("App.name")))
     p.js("App.show('buscar')")
     p.js("(()=>{const q=document.querySelector('#q');q.value='dinosaurio';q.dispatchEvent(new Event('input',{bubbles:true}))})()")
     p.espera("document.querySelector('.sitios a')")
@@ -242,15 +246,28 @@ def pasos():
     p = Pagina()
     ok(p.js("App.nodes.length") == 14 and p.js("App.LS.get('mis',[]).length") == 1, "tras cerrar la app siguen el diseño y los modelos guardados")
 
-    # 7. Modo oscuro, en marcha: la app no se reinicia ni pierde la vista
-    p.js("App.show('imprimir');self.marca=1")
+
+def cambios():
+    """En otro Android y recién arrancado: modo oscuro, guardar preguntando y girar el móvil."""
+    print(adb("install", "-r", sys.argv[1]))
+    abre()
+    p = Pagina()
+    print(p.js("navigator.userAgent"))
+    cama(p, "castillo-bloques")
+    p.toca("#f-pr")
+    p.espera("App.tab==='imprimir' && App.printState().camas.length===6")
+    p.js("self.marca=1")
     adb("shell", "cmd", "uimode", "night", "yes")
     time.sleep(3)
     ok(p.js("self.marca===1 && App.tab==='imprimir' && matchMedia('(prefers-color-scheme:dark)').matches"), "sigue el modo oscuro del móvil sin reiniciarse")
-    foto("8-oscuro")
+    foto("a-oscuro-imprimir")
+    p.js("App.show('crear')")
+    time.sleep(1)
+    foto("b-oscuro-crear")
     adb("shell", "cmd", "uimode", "night", "no")
+    time.sleep(2)
 
-    # 8. En Android 8 y 9 no hay carpeta directa: pregunta dónde guardar
+    # En Android 8 y 9 no hay carpeta directa: pregunta dónde guardar
     adb("shell", "am", "force-stop", APP)
     abre("--ez", "preguntar", "true")
     p = Pagina()
@@ -260,24 +277,21 @@ def pasos():
     time.sleep(1)
     p.toca("#i-dl")
     time.sleep(3)
-    foto("9-preguntar")
+    foto("c-preguntar")
     print("    pantalla:", en_pantalla()[:25])
     ok(pulsa("Save") and p.espera("document.querySelector('#toast').innerText.includes('Guardado «Dado')", 30), "preguntando dónde: " + str(p.js("document.querySelector('#toast').innerText")).replace("\n", " "))
 
-    # 9. Tumbado, al final: el emulador de GitHub se cierra a veces al girar
+    # Girar, al final
+    p.js("App.show('crear');self.marca=1")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-    p.js("App.show('crear')")
     adb("shell", "settings", "put", "system", "user_rotation", "1")
     time.sleep(4)
-    if adb("get-state") == "device":
-        ok(p.js("innerWidth>innerHeight && App.tab==='crear' && App.nodes.length===1"), "al girar el móvil no se pierde nada")
-        foto("91-tumbado")
-    else:
-        print("--  sin comprobar: el emulador se ha cerrado al girar")
+    ok(p.js("self.marca===1 && innerWidth>innerHeight && App.tab==='crear' && App.nodes.length===1"), "al girar el móvil no se pierde nada")
+    foto("d-tumbado")
 
 
 try:
-    pasos()
+    cambios() if "--cambios" in sys.argv else pasos()
 except Exception as e:  # que siempre se vea qué ha pasado en el móvil
     ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
     traceback.print_exc()

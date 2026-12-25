@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -58,6 +59,8 @@ public class MainActivity extends Activity {
     private static final String TAG = "TallerJOY";
     /** Dirección reservada por Google para esto: nunca sale a internet. */
     private static final String HOST = "appassets.androidplatform.net";
+    /** Donde empieza el selector de archivos: es adonde van los modelos que se bajan de internet. */
+    private static final Uri DESCARGAS = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download");
     private static final int ELEGIR = 1;
     private static final int CREAR = 2;
     /** Versión del motor web (Android System WebView) desde la que la página se ve bien. */
@@ -272,9 +275,11 @@ public class MainActivity extends Activity {
             eligiendo = respuesta;
             boolean imagen = false;
             for (String t : p.getAcceptTypes()) if (t.startsWith("image/")) imagen = true;
-            Intent i = new Intent(Intent.ACTION_GET_CONTENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType(imagen ? "image/*" : "*/*") // los móviles no reconocen .stl ni .3mf como tipo
+            Intent i = imagen
+                    ? new Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                    : new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*") // los móviles no reconocen .stl ni .3mf como tipo
+                    .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DESCARGAS);
+            i.addCategory(Intent.CATEGORY_OPENABLE)
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
             try {
                 startActivityForResult(i, ELEGIR);

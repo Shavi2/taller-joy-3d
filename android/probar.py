@@ -46,6 +46,7 @@ class Pagina:
         for _ in range(60):
             pid = adb("shell", "pidof", APP)  # en el emulador, las demás apps también abren su puerto
             if pid.isdigit() and f"@webview_devtools_remote_{pid}" in adb("shell", "cat", "/proc/net/unix"):
+                self.pid = pid
                 adb("forward", "tcp:9222", f"localabstract:webview_devtools_remote_{pid}")
                 try:
                     p = [q for q in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=10)) if "index.html" in q["url"]]
@@ -62,6 +63,16 @@ class Pagina:
         raise RuntimeError(f"la página no aparece; delante está {arriba()}")
 
     def manda(self, metodo, **p):
+        try:
+            return self._manda(metodo, **p)
+        except websocket.WebSocketConnectionClosedException:
+            print("    conexión cortada:", estado(), flush=True)
+            if adb("shell", "pidof", APP) != self.pid:
+                raise
+            Pagina.__init__(self)  # la app sigue abierta: se ha cortado el «cable», no la app
+            return self._manda(metodo, **p)
+
+    def _manda(self, metodo, **p):
         self.n += 1
         self.ws.send(json.dumps({"id": self.n, "method": metodo, "params": p}))
         while True:
@@ -118,6 +129,11 @@ def en_pantalla():
 
 def abre(*extra):
     return adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", *extra)
+
+
+def estado():
+    """Qué lleva poco tiempo en marcha: así se ve si se ha reiniciado Android, el «cable» (adbd) o la app."""
+    return re.sub(r"\s+", " ", adb("shell", "uptime -p; ps -A -o PID,ETIME,NAME | grep -E 'adbd|system_server|surfaceflinger|zygote64|tallerjoy'"))
 
 
 def arriba():

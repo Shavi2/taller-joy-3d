@@ -10,7 +10,9 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -111,13 +113,33 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true); // «Mis modelos» y el diseño a medias
         s.setAllowFileAccess(false);
         s.setTextZoom(100);
-        web.setBackgroundColor(getColor(R.color.papel));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebViewClient(new Pagina());
         web.setWebChromeClient(new Ventana());
         web.addJavascriptInterface(new Puente(), "TallerAndroid");
         setContentView(web);
+        vestir();
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        vestir();
+    }
+
+    /** Los bordes de la pantalla, del color de la página, también si el modo oscuro cambia con la app abierta. */
+    private void vestir() {
+        int papel = getColor(R.color.papel);
+        boolean noche = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        getWindow().setBackgroundDrawable(new ColorDrawable(papel));
+        getWindow().setStatusBarColor(papel);
+        getWindow().setNavigationBarColor(papel);
+        web.setBackgroundColor(papel);
+        View v = getWindow().getDecorView();
+        int iconosOscuros = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int antes = v.getSystemUiVisibility();
+        v.setSystemUiVisibility(noche ? antes & ~iconosOscuros : antes | iconosOscuros);
     }
 
     @Override

@@ -261,6 +261,7 @@ def cambios():
     adb("shell", "cmd", "uimode", "night", "yes")
     time.sleep(3)
     ok(p.js("self.marca===1 && App.tab==='imprimir' && matchMedia('(prefers-color-scheme:dark)').matches"), "sigue el modo oscuro del móvil sin reiniciarse")
+    ok(p.js("getComputedStyle(document.body).backgroundColor") == "rgb(12, 32, 48)", "y la página es oscura")
     foto("a-oscuro-imprimir")
     p.js("App.show('crear')")
     time.sleep(1)

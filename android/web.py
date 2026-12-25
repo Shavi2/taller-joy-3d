@@ -5,6 +5,7 @@ Uso: python3 android/web.py
 import pathlib
 import re
 import shutil
+import time
 import urllib.error
 import urllib.request
 
@@ -17,8 +18,16 @@ LICENCIAS = ["mplusrounded1c", "alfaslabone", "bangers", "blackopsone", "pacific
 
 
 def bajar(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=NAVEGADOR), timeout=60) as r:
-        return r.read()
+    """Descarga una dirección; si el servidor está saturado o no responde, espera un poco y lo vuelve a intentar."""
+    for intento in range(6):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=NAVEGADOR), timeout=60) as r:
+                return r.read()
+        except OSError as e:  # HTTPError y URLError lo son
+            if intento == 5 or getattr(e, "code", 500) in (400, 401, 403, 404, 410):
+                raise
+            print(f"{e}: {url}; otro intento en {2 ** intento * 3} s", flush=True)
+            time.sleep(2 ** intento * 3)
 
 
 GOOGLE = "https://raw.githubusercontent.com/google/fonts/main/ofl/"

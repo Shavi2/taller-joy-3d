@@ -64,7 +64,9 @@ public class MainActivity extends Activity {
     /** Donde empieza el selector de archivos: es adonde van los modelos que se bajan de internet. */
     private static final Uri DESCARGAS = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download");
     private static final int ELEGIR = 1;
-    private static final int CREAR = 2;
+    private static final int ELEGIR_IMAGEN = 2;
+    private static final int CREAR = 3;
+    private static final String ULTIMO = "ultimo";
     /** Versión del motor web (Android System WebView) desde la que la página se ve bien. */
     private static final int MOTOR = 108;
 
@@ -73,6 +75,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> eligiendo;         // la página espera a que se elija un archivo
     private final List<Uri> entrantes = Collections.synchronizedList(new ArrayList<>()); // abiertos desde otra app
     private int entregados;
+    private final List<String> pendientes = new ArrayList<>(); // avisos para la página, mientras se abre
     private volatile File ultimo;                   // último archivo que ha preparado la página: se guarda y se comparte
     private boolean preguntar;                      // Android pregunta dónde guardar, en vez de ir a Descargas
 
@@ -86,7 +89,19 @@ public class MainActivity extends Activity {
         if (estado == null) {
             recoger(getIntent());
             avisarSiEsViejo();
+        } else if (estado.getString(ULTIMO) != null) {
+            ultimo = new File(estado.getString(ULTIMO));
         }
+    }
+
+    /**
+     * Con poca memoria, Android cierra la app mientras se elige dónde guardar o qué abrir, y la vuelve a abrir al terminar:
+     * hay que acordarse de qué archivo era.
+     */
+    @Override
+    protected void onSaveInstanceState(Bundle estado) {
+        super.onSaveInstanceState(estado);
+        if (ultimo != null) estado.putString(ULTIMO, ultimo.getPath());
     }
 
     private void avisarSiEsViejo() {
@@ -107,6 +122,7 @@ public class MainActivity extends Activity {
 
     private void crearWeb() {
         lista = false;
+        eligiendo = null; // si había una página esperando un archivo, ya no está
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -212,6 +228,12 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("App.recibir(" + l + ")", null);
     }
 
+    /** Avisa a la página, o lo deja para cuando termine de abrirse. */
+    private void decir(String js) {
+        if (lista) web.evaluateJavascript(js, null);
+        else pendientes.add(js);
+    }
+
     private String nombre(Uri u) {
         try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
@@ -258,11 +280,13 @@ public class MainActivity extends Activity {
         public void onPageFinished(WebView v, String url) {
             lista = true;
             entregar();
+            for (String js : pendientes) web.evaluateJavascript(js, null);
+            pendientes.clear();
         }
 
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-            Log.e(TAG, "la página se ha cerrado; vuelve a abrirse con lo guardado");
+            Log.e(TAG, "la página se ha cerrado " + (d.didCrash() ? "por un fallo" : "por falta de memoria") + "; vuelve a abrirse con lo guardado");
             ((ViewGroup) v.getParent()).removeView(v);
             v.destroy();
             crearWeb();
@@ -304,7 +328,7 @@ public class MainActivity extends Activity {
             i.addCategory(Intent.CATEGORY_OPENABLE)
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
             try {
-                startActivityForResult(i, ELEGIR);
+                startActivityForResult(i, imagen ? ELEGIR_IMAGEN : ELEGIR);
                 return true;
             } catch (ActivityNotFoundException e) {
                 eligiendo = null;
@@ -324,18 +348,27 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int que, int resultado, Intent datos) {
         super.onActivityResult(que, resultado, datos);
         boolean bien = resultado == RESULT_OK && datos != null;
-        if (que == ELEGIR && eligiendo != null) {
+        if (que == ELEGIR || que == ELEGIR_IMAGEN) {
             List<Uri> l = new ArrayList<>();
             ClipData c = bien ? datos.getClipData() : null;
             if (c != null) for (int i = 0; i < c.getItemCount(); i++) l.add(c.getItemAt(i).getUri());
             else if (bien && datos.getData() != null) l.add(datos.getData());
-            eligiendo.onReceiveValue(l.isEmpty() ? null : l.toArray(new Uri[0]));
-            eligiendo = null;
+            if (eligiendo != null) {
+                eligiendo.onReceiveValue(l.isEmpty() ? null : l.toArray(new Uri[0]));
+                eligiendo = null;
+            } else if (que == ELEGIR) { // la página que lo pidió ya no está: se abre como si llegara de otra app
+                entrantes.addAll(l);
+                entregar();
+            } else if (!l.isEmpty()) {
+                Toast.makeText(this, "Elige otra vez la imagen.", Toast.LENGTH_LONG).show();
+            }
         } else if (que == CREAR && bien && datos.getData() != null) {
             Uri u = datos.getData();
-            try (OutputStream o = getContentResolver().openOutputStream(u)) {
-                copiar(ultimo, o);
-                web.evaluateJavascript("App.guardado(" + JSONObject.quote(nombre(u)) + ")", null);
+            try {
+                try (OutputStream o = getContentResolver().openOutputStream(u)) {
+                    copiar(ultimo, o);
+                }
+                decir("App.guardado(" + JSONObject.quote(nombre(u)) + ")");
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "al guardar", e);
                 Toast.makeText(this, "No se ha podido guardar.", Toast.LENGTH_LONG).show();

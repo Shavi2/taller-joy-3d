@@ -128,10 +128,20 @@ def cama(p, modelo):
     p.espera("!document.querySelector('#f-d').textContent.includes('Calculando')")
 
 
+def mata():
+    """Lo que hace Android con una app que no está a la vista cuando falta memoria."""
+    adb("shell", "am", "kill", APP)
+    time.sleep(1)
+    if adb("shell", "pidof", APP):
+        adb("shell", f"run-as {APP} sh -c 'kill -9 $(pidof {APP})'")
+        time.sleep(1)
+    return not adb("shell", "pidof", APP)
+
+
 def registro():
     """Lo que ha escrito la app en el registro de Android."""
     r = adb("logcat", "-d")
-    for linea in [x for x in r.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|\sE\s+AndroidRuntime|has died.*tallerjoy", x)][-40:]:
+    for linea in [x for x in r.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|Fatal signal|\sE\s+AndroidRuntime|es\.tallerjoy\.app.*has died|(Kill|Killing) .*es\.tallerjoy", x)][-40:]:
         print("   ", linea[:300])
     return r
 
@@ -284,6 +294,24 @@ def cambios():
     print("    pantalla:", en_pantalla()[:25])
     ok(pulsa("Save") and p.espera("document.querySelector('#toast').innerText.includes('Guardado «Dado')", 30), "preguntando dónde: " + str(p.js("document.querySelector('#toast').innerText")).replace("\n", " "))
 
+    # Con poca memoria, Android cierra la app mientras se elige: al volver tiene que terminar lo que estaba haciendo
+    p.toca("#i-dl")
+    time.sleep(3)
+    ok(mata(), "Android cierra la app mientras se elige dónde guardar")
+    pulsa("Save")
+    p = Pagina()
+    ok(p.espera("document.querySelector('#toast').textContent.includes('Guardado «Dado')", 30), "y aun así guarda y avisa: " + str(p.js("document.querySelector('#toast').textContent")))
+    bytes_ = re.findall(r"\s(\d+) \d{4}-\S+ \S+ \S*(?:Dado.*\.stl)", adb("shell", "ls -l /sdcard/Download/"))
+    ok(len(bytes_) == 2 and len(set(bytes_)) == 1 and int(bytes_[0]) > 84, f"los dos archivos están enteros: {bytes_}")
+    p.js("App.load([],{fresh:true,name:''});App.show('crear');App.seg('pal')")
+    time.sleep(1)
+    p.toca("[data-do=archivo]")
+    time.sleep(3)
+    ok(mata(), "Android cierra la app mientras se elige un archivo")
+    pulsa("Dado.stl")
+    p = Pagina()
+    ok(p.espera("App.nodes.length===1 && App.nodes[0].t==='mesh' && App.tab==='imprimir'", 40), "y aun así lo abre: " + str(p.js("App.name")))
+
     # Girar, al final
     p.js("App.show('crear');self.marca=1")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
@@ -304,6 +332,6 @@ except Exception as e:  # que siempre se vea qué ha pasado en el móvil
         ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
     traceback.print_exc()
 if adb("get-state") == "device":
-    ok(not re.search(r"(Process:|Fatal signal|has died).*tallerjoy", registro()), "la app no se ha cerrado sola")
+    ok(not re.search(r"(Process:|Fatal signal).*tallerjoy|se ha cerrado por un fallo", registro()), "la app no ha fallado por dentro")
 print("fallos:", fallos, "· prueba sin terminar" if incompleta else "")
 sys.exit(1 if fallos or incompleta else 0)

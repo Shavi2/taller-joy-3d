@@ -80,6 +80,7 @@ jobs:
       matrix:
         prueba: [uso, cambios]
         intento: [1, 2, 3]
+        gpu: [swiftshader_indirect, swangle_indirect]
         include:
           - prueba: uso
             android: 35
@@ -87,7 +88,7 @@ jobs:
           - prueba: cambios
             android: 34
             archivos: salida/pruebas.apk --cambios
-    name: probar ${{ matrix.prueba }} ${{ matrix.intento }}
+    name: probar ${{ matrix.prueba }} ${{ matrix.intento }} ${{ matrix.gpu }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -110,12 +111,12 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
           script: python3 android/probar.py ${{ matrix.archivos }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: capturas-${{ matrix.prueba }}-${{ matrix.intento }}
+          name: capturas-${{ matrix.prueba }}-${{ matrix.intento }}-${{ matrix.gpu }}
           path: capturas
       - name: Hoja de capturas en el registro, en base64
         if: always()

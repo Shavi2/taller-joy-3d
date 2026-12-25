@@ -2,6 +2,8 @@
 
 App para la impresora 3D **X-MAKER JOY** de AOSEED. Sirve para buscar modelos, crear piezas propias y montar bloques encajables, y comprueba que todo cabe en los 120 × 120 × 120 mm de la impresora antes de imprimir.
 
+![Taller JOY en el móvil: buscar, un coche de bloques, imprimir por colores y un castillo en modo oscuro](docs/app.webp)
+
 ## En el móvil o la tablet (Android)
 
 1. Descarga **[Taller-JOY.apk](https://github.com/Shavi2/taller-joy-3d/releases/latest/download/Taller-JOY.apk)**.
@@ -55,11 +57,11 @@ La app nació como artifact de Claude. Fuera de Claude no están «Crear con Cla
 
 ## El APK
 
-Cada cambio en `main` compila el APK en GitHub y lo publica en [Releases](https://github.com/Shavi2/taller-joy-3d/releases). No hay que hacer nada a mano.
+Cada cambio de la app en `main` compila el APK en GitHub y lo publica en [Releases](https://github.com/Shavi2/taller-joy-3d/releases). No hay que hacer nada a mano.
 
 - `android/web.py` copia la página dentro de la app, con las letras incluidas para que funcione sin internet.
 - `android/clave.sh` trae la clave de firma, que no está en el repositorio: es un archivo de la versión en borrador «Clave de firma», que solo ve quien puede escribir en él. **No la publiques ni la borres**: sin ella, las versiones nuevas no se podrían instalar encima de las anteriores.
-- `android/probar.py` instala el APK en un Android emulado y lo usa como una persona. Se lanza desde *Actions → APK de Android → Run workflow*, o con `[probar]` en el mensaje del commit. El emulador se cierra solo a veces, así que cada prueba se repite en tres máquinas; basta con que salga bien en una.
+- `android/probar.py` instala el APK en un Android emulado y lo usa como una persona. Se lanza desde *Actions → APK de Android → Run workflow*, que no publica ninguna versión, o con `[probar]` en el mensaje del commit. El emulador se cierra solo a veces, así que cada prueba se repite en tres máquinas; basta con que salga bien en una.
 
 ## Pruebas de la geometría
 

@@ -3,7 +3,7 @@ name: APK de Android
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "pruebas/**"]
+    paths-ignore: ["**.md", "docs/**", "pruebas/**", "android/probar.py", "android/hoja.py"]
   workflow_dispatch:
 
 permissions:
@@ -49,8 +49,10 @@ jobs:
           name: apk
           path: salida
 
+  # Lanzado a mano, compila y prueba, pero no publica una versión nueva.
   publicar:
     needs: compilar
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

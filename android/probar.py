@@ -293,15 +293,17 @@ def cambios():
     foto("d-tumbado")
 
 
+incompleta = False
 try:
     cambios() if "--cambios" in sys.argv else pasos()
 except Exception as e:  # que siempre se vea qué ha pasado en el móvil
-    if "--cambios" in sys.argv and adb("get-state") != "device":  # al girar o cambiar de tema, a veces se cae el emulador entero
+    if adb("get-state") != "device":  # se ha caído el emulador entero: no es culpa de la app, pero tampoco está comprobado
+        incompleta = True
         print("::warning::El emulador se ha cerrado solo: queda sin comprobar lo que faltaba de esta prueba")
     else:
         ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
     traceback.print_exc()
 if adb("get-state") == "device":
     ok(not re.search(r"(Process:|Fatal signal|has died).*tallerjoy", registro()), "la app no se ha cerrado sola")
-print("fallos:", fallos)
-sys.exit(fallos > 0)
+print("fallos:", fallos, "· prueba sin terminar" if incompleta else "")
+sys.exit(1 if fallos or incompleta else 0)

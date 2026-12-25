@@ -10,6 +10,8 @@ import sys
 from PIL import Image
 
 fotos = [Image.open(f).convert("RGB") for f in sorted(pathlib.Path(sys.argv[1]).glob("*.png"))]
+if not fotos:
+    raise SystemExit(0)
 fotos = [f.resize((round(f.width * 820 / max(f.size)), round(f.height * 820 / max(f.size))), Image.LANCZOS) for f in fotos]
 hoja = Image.new("RGB", (sum(f.width + 10 for f in fotos), max(f.height for f in fotos)), "white")
 x = 0

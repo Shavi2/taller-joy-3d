@@ -53,6 +53,7 @@ class Pagina:
                         self.ws = websocket.create_connection(p[0]["webSocketDebuggerUrl"], suppress_origin=True, timeout=120)
                         self.n = 0
                         self.espera("self.App && App.view && document.querySelector('#grid .card')")
+                        self.js("App.view.quiet=true")  # sin animaciones: el emulador dibuja sin tarjeta gráfica
                         return
                 except OSError:
                     pass

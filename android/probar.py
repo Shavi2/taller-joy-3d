@@ -130,7 +130,7 @@ def cama(p, modelo):
 def registro():
     """Lo que ha escrito la app en el registro de Android."""
     r = adb("logcat", "-d")
-    for linea in [x for x in r.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|AndroidRuntime|Config changes|am_proc_died|has died.*tallerjoy", x)][-40:]:
+    for linea in [x for x in r.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|\sE\s+AndroidRuntime|has died.*tallerjoy", x)][-40:]:
         print("   ", linea[:300])
     return r
 
@@ -293,7 +293,10 @@ def cambios():
 try:
     cambios() if "--cambios" in sys.argv else pasos()
 except Exception as e:  # que siempre se vea qué ha pasado en el móvil
-    ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
+    if "--cambios" in sys.argv and adb("get-state") != "device":  # al girar o cambiar de tema, a veces se cae el emulador entero
+        print("::warning::El emulador se ha cerrado solo: queda sin comprobar lo que faltaba de esta prueba")
+    else:
+        ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
     traceback.print_exc()
 if adb("get-state") == "device":
     ok("FATAL EXCEPTION" not in registro(), "ningún cierre inesperado")

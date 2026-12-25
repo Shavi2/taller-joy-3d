@@ -3,7 +3,7 @@ name: APK de Android
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "docs/**", "pruebas/**"]
   workflow_dispatch:
 
 permissions:
@@ -53,51 +53,52 @@ jobs:
     needs: compilar
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - prueba: uso
+            android: 35
+            archivos: salida/pruebas.apk salida/Taller-JOY.apk
+          - prueba: cambios
+            android: 34
+            archivos: salida/pruebas.apk --cambios
+    name: probar (${{ matrix.prueba }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: apk
           path: salida
-      - name: Activar KVM
+      - name: Activar KVM y hacer sitio
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$ANDROID_HOME/ndk"
+          df -h / | tail -n 1
       - run: pip install websocket-client pillow
       - name: Probar en un móvil emulado
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.android }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 android/probar.py salida/pruebas.apk salida/Taller-JOY.apk
-      - name: Modo oscuro, giro y guardar preguntando
-        if: always()
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 android/probar.py salida/pruebas.apk --cambios
-      - name: Si se ha cerrado el emulador, por qué
-        if: failure()
-        run: free -m; sudo dmesg | grep -iE "oom|killed process|segfault|qemu" | tail -n 20 || true
+          script: python3 android/probar.py ${{ matrix.archivos }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: capturas
+          name: capturas-${{ matrix.prueba }}
           path: capturas
       # Con [capturas] en el mensaje del commit, las capturas salen también en el registro, en base64
       - name: Hoja de capturas
         if: always() && contains(github.event.head_commit.message, '[capturas]')
-        run: python3 android/hoja.py capturas
+        run: |
+          free -m; df -h / | tail -n 1; sudo dmesg | grep -iE "oom|killed process|segfault|qemu" | tail -n 10 || true
+          python3 android/hoja.py capturas
 
   publicar:
     needs: probar

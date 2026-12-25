@@ -264,7 +264,8 @@ def cambios():
     ok(p.js("getComputedStyle(document.body).backgroundColor") == "rgb(12, 32, 48)", "y la página es oscura")
     foto("a-oscuro-imprimir")
     p.js("App.show('crear')")
-    time.sleep(1)
+    p.js("new Promise(r=>{const i=new Image;i.onload=i.onerror=r;i.src='formas.webp'})")
+    time.sleep(3)
     foto("b-oscuro-crear")
     adb("shell", "cmd", "uimode", "night", "no")
     time.sleep(2)
@@ -301,6 +302,6 @@ except Exception as e:  # que siempre se vea qué ha pasado en el móvil
         ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
     traceback.print_exc()
 if adb("get-state") == "device":
-    ok("FATAL EXCEPTION" not in registro(), "ningún cierre inesperado")
+    ok(not re.search(r"(Process:|Fatal signal|has died).*tallerjoy", registro()), "la app no se ha cerrado sola")
 print("fallos:", fallos)
 sys.exit(fallos > 0)

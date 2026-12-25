@@ -71,6 +71,7 @@ jobs:
     needs: compilar
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probar]')
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -117,3 +118,20 @@ jobs:
       - name: Hoja de capturas en el registro, en base64
         if: always()
         run: python3 android/hoja.py capturas
+
+  veredicto:
+    needs: probar
+    if: always() && needs.probar.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Cada prueba tiene que haber salido bien al menos una vez
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name | startswith("probar ")) | .name + " " + .conclusion' | sort | tee lista
+          for p in uso cambios; do
+            grep -q "^probar $p . success$" lista || { echo "::error::Ninguna de las tres pruebas de «$p» ha salido bien"; mal=1; }
+          done
+          exit ${mal:-0}

@@ -136,6 +136,17 @@ def estado():
     return re.sub(r"\s+", " ", adb("shell", "uptime -p; ps -A -o PID,ETIME,NAME | grep -E 'adbd|system_server|surfaceflinger|zygote64|tallerjoy'"))
 
 
+def enganches():
+    """Los almacenes de otras apps que usa la nuestra: si la otra se cierra o se actualiza, Android cierra también esta."""
+    quien, r = "", []
+    for x in adb("shell", "dumpsys", "activity", "providers").splitlines():
+        if m := re.search(r"ContentProviderRecord\{\S+ \S+ (\S+)\}", x):
+            quien = m[1]
+        elif re.search(rf"-> \d+:{re.escape(APP)}/", x):
+            r.append(quien + " " + " ".join(x.split()[2:]))
+    return r
+
+
 def arriba():
     return re.sub(r"\s+", " ", " ".join(re.findall(r"(?:topResumedActivity|mResumedActivity)[=:].*", adb("shell", "dumpsys", "activity", "activities"))))[:200]
 
@@ -182,6 +193,7 @@ def pasos():
     ok(p.js("!App.view.dead"), "hay gráficos 3D")
     ok(p.js("S.conWorker"), "la geometría va en segundo plano")
     ok(p.js("document.fonts.load('800 20px \"M PLUS Rounded 1c\"','Año').then(f=>f.length)") > 0 and p.js("document.fonts.load('20px \"Titan One\"','Año').then(f=>f.length)") > 0, "las letras van dentro")
+    ok(not any("google" in x for x in enganches()), f"no depende de los servicios de Google: {enganches()}")
     fuera = p.js("performance.getEntriesByType('resource').map(r=>r.name).filter(n=>!n.startsWith(location.origin)&&!n.startsWith('blob:')&&!n.startsWith('data:'))")
     ok(not fuera, f"no pide nada a internet: {fuera}")
     time.sleep(2)
@@ -281,6 +293,7 @@ def cambios():
     abre()
     p = Pagina()
     print(p.js("navigator.userAgent"))
+    ok(not any("google" in x for x in enganches()), f"no depende de los servicios de Google: {enganches()}")
     cama(p, "castillo-bloques")
     p.toca("#f-pr")
     p.espera("App.tab==='imprimir' && App.printState().camas.length===6")

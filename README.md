@@ -75,7 +75,7 @@ for f in pruebas/*.js; do node "$f"; done
 - `montajes.js`: que en cada montaje nada choque y todo quede unido.
 - `geometria.js`, `escenas.js`, `bloques.js`, `archivos.js`: uniones, restas, bloques y formatos de archivo.
 
-Si cambias la paleta de `crear.js` o los modelos de `library.js`, vuelve a dibujar las miniaturas con `python3 pruebas/miniaturas.py`. Su orden tiene que coincidir con el de las listas.
+Si cambias la paleta de `crear.js` o los modelos de `library.js`, vuelve a dibujar las miniaturas con `python3 pruebas/miniaturas.py`. Su orden tiene que coincidir con el de las listas. Los puntos suspensivos de `app.css` los dibuja `pruebas/puntos.py`.
 
 ## Avisos
 

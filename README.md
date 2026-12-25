@@ -1,19 +1,27 @@
 # Taller JOY 3D
 
-App web para la impresora 3D **X-MAKER JOY** de AOSEED. Sirve para buscar modelos, crear piezas propias y montar bloques encajables, y comprueba que todo cabe en los 120 × 120 × 120 mm de la impresora antes de imprimir.
+App para la impresora 3D **X-MAKER JOY** de AOSEED. Sirve para buscar modelos, crear piezas propias y montar bloques encajables, y comprueba que todo cabe en los 120 × 120 × 120 mm de la impresora antes de imprimir.
 
-No necesita instalación ni librerías: son archivos sueltos de HTML, CSS y JavaScript.
+## En el móvil o la tablet (Android)
 
-## Abrirla
+1. Descarga **[Taller-JOY.apk](https://github.com/Shavi2/taller-joy-3d/releases/latest/download/Taller-JOY.apk)**.
+2. Ábrelo. Android pedirá permiso para instalar apps desde el navegador: acéptalo solo para esta instalación. También puede avisar de que no conoce la app, porque no está en Play Store.
+3. Para actualizar, descarga la versión nueva e instálala encima: tus modelos se conservan.
 
-- **En el ordenador:** descarga el repositorio y abre `index.html` con Chrome, Edge, Firefox o Safari. Va más fluida con un servidor local: `python3 -m http.server 8000` y luego `http://localhost:8000`.
-- **Como página web:** en GitHub, *Settings → Pages → Deploy from a branch → main / (root)*. En una cuenta gratuita, el repositorio tiene que ser público.
+Necesita Android 8 o posterior. Funciona sin internet y no pide ningún permiso; los enlaces a las webs de modelos se abren en tu navegador.
+
+- Los STL se guardan en **Descargas**, carpeta **Taller JOY**, y se pueden compartir desde la propia app. En Android 8 y 9, el móvil pregunta dónde guardarlos.
+- Si te bajas un modelo de internet, ábrelo con «Abrir archivo» o tócalo en Descargas y elige Taller JOY.
+
+## En el ordenador
+
+Descarga el repositorio (**Code → Download ZIP**), descomprímelo y abre `index.html` con Chrome, Edge, Firefox o Safari. No hay que instalar nada.
 
 ## Qué hace
 
 - **Buscar:** 75 modelos propios con medidas y textos ajustables, y enlaces de búsqueda a nueve webs de modelos.
 - **Crear:** formas, textos, dibujos, fotos y 28 bloques encajables que se apilan solos. Une piezas, hace agujeros y abre archivos STL, OBJ, 3MF y ZIP.
-- **Imprimir:** mide la pieza, la reduce o la parte en trozos, busca la mejor postura, calcula tiempo y material y descarga el STL. Los montajes de bloques salen sueltos, en una cama por color.
+- **Imprimir:** mide la pieza, la reduce o la parte en trozos, busca la mejor postura, calcula tiempo y material y guarda el STL. Los montajes de bloques salen sueltos, en una cama por color.
 
 ### Bloques
 
@@ -23,12 +31,11 @@ El encaje depende de cada impresora. Imprime primero el modelo «Prueba de encaj
 
 Las piezas de un botón son pequeñas: no son para menores de 3 años.
 
-## Qué cambia fuera de Claude
+## Dónde se guardan tus modelos
 
-La app nació como artifact de Claude. Abierta desde aquí funciona igual, salvo esto:
+«Mis modelos» se guarda solo en ese móvil o en ese navegador. Si desinstalas la app o borras los datos del navegador, se pierden: descarga el STL de los que quieras conservar.
 
-- No están «Crear con Claude», la búsqueda en internet con Claude ni el dictado.
-- «Mis modelos» se guarda en el navegador, no en la nube.
+La app nació como artifact de Claude. Fuera de Claude no están «Crear con Claude», la búsqueda en internet con Claude ni el dictado.
 
 ## Archivos
 
@@ -44,8 +51,17 @@ La app nació como artifact de Claude. Abierta desde aquí funciona igual, salvo
 | `crear.js`, `buscar.js`, `imprimir.js` | Cada una de las tres pestañas |
 | `nube.js` | Claude, descargas y «Mis modelos» |
 | `formas.webp`, `modelos.webp` | Miniaturas |
+| `android/` | La app de Android, que enseña esta misma página |
 
-## Pruebas
+## El APK
+
+Cada cambio en `main` compila el APK en GitHub y lo publica en [Releases](https://github.com/Shavi2/taller-joy-3d/releases). No hay que hacer nada a mano.
+
+- `android/web.py` copia la página dentro de la app, con las letras incluidas para que funcione sin internet.
+- `android/clave.sh` trae la clave de firma, que no está en el repositorio: es un archivo de la versión en borrador «Clave de firma», que solo ve quien puede escribir en él. **No la publiques ni la borres**: sin ella, las versiones nuevas no se podrían instalar encima de las anteriores.
+- `android/probar.py` instala el APK en un Android emulado y lo usa como una persona. Se lanza desde *Actions → APK de Android → Run workflow*, o con `[probar]` en el mensaje del commit. El emulador se cierra solo a veces, así que cada prueba se repite en tres máquinas; basta con que salga bien en una.
+
+## Pruebas de la geometría
 
 Con Node instalado:
 
@@ -62,3 +78,5 @@ Si cambias la paleta de `crear.js` o los modelos de `library.js`, vuelve a dibuj
 ## Avisos
 
 Proyecto personal, sin relación con AOSEED. LEGO es una marca del Grupo LEGO, que no patrocina ni avala este proyecto.
+
+Letras incluidas en el APK: M PLUS Rounded 1c, Alfa Slab One, Bangers, Black Ops One, Pacifico, Press Start 2P y Titan One, todas con licencia SIL Open Font 1.1.

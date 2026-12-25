@@ -1,9 +1,11 @@
 /* Taller JOY. Cielo + papel blanco + amarillo de bobina. El botón principal es una pila de capas de PLA. */
+/* Los puntos suspensivos de M PLUS van a media altura, a la japonesa: se toman de la letra del sistema */
+@font-face{font-family:Puntos;src:local('Roboto'),local('Arial'),local('Helvetica Neue'),local('Segoe UI'),local('Noto Sans'),local('Liberation Sans');unicode-range:U+2026}
 :root{color-scheme:light dark;
 --cielo1:light-dark(#d3f0ff,#2a6d9b);--cielo2:light-dark(#86cfff,#124468);--ficha:light-dark(#b3e2ff,#1b5077);
 --papel:light-dark(#fff,#0c2030);--papel2:light-dark(#eef8ff,#13304a);--tinta:light-dark(#0d2536,#eef7fd);--gris:light-dark(#4a6274,#a4bccb);--raya:light-dark(#d5e6f0,#234258);
 --go1:#ffc81f;--go2:#e3a700;--go3:#c28d00;--go4:#a07400;--tgo:#2b1e00;--azul:light-dark(#0a5fd4,#86c5ff);--mal:light-dark(#c81f17,#ff9a92);--malf:light-dark(#ffe6e3,#4a1c1c);
---let:'M PLUS Rounded 1c',ui-rounded,'Hiragino Maru Gothic ProN','Arial Rounded MT Bold',Nunito,system-ui,sans-serif}
+--let:Puntos,'M PLUS Rounded 1c',ui-rounded,'Hiragino Maru Gothic ProN','Arial Rounded MT Bold',Nunito,system-ui,sans-serif}
 /* Navegadores sin light-dark(): colores claros */
 @supports not (color:light-dark(#fff,#000)){:root{color-scheme:light;--cielo1:#d3f0ff;--cielo2:#86cfff;--ficha:#b3e2ff;--papel:#fff;--papel2:#eef8ff;--tinta:#0d2536;--gris:#4a6274;--raya:#d5e6f0;--azul:#0a5fd4;--mal:#c81f17;--malf:#ffe6e3}}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

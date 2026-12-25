@@ -52,5 +52,11 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".Archivos"
+            android:authorities="es.tallerjoy.app.archivos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

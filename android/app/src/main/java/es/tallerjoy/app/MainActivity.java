@@ -1,12 +1,15 @@
 package es.tallerjoy.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -57,23 +60,44 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int ELEGIR = 1;
     private static final int CREAR = 2;
+    /** Versión del motor web (Android System WebView) desde la que la página se ve bien. */
+    private static final int MOTOR = 108;
 
     private WebView web;
     private boolean lista;                          // la página ya puede recibir archivos
     private ValueCallback<Uri[]> eligiendo;         // la página espera a que se elija un archivo
     private final List<Uri> entrantes = Collections.synchronizedList(new ArrayList<>()); // abiertos desde otra app
     private int entregados;
-    private volatile File salida;                   // archivo que la página está guardando
-    private volatile String salidaNombre;
-    private volatile Uri ultimo;                    // último archivo guardado, para compartirlo
+    private volatile File ultimo;                   // último archivo que ha preparado la página: se guarda y se comparte
+    private boolean preguntar;                      // Android pregunta dónde guardar, en vez de ir a Descargas
 
     @Override
     protected void onCreate(Bundle estado) {
         super.onCreate(estado);
         boolean pruebas = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(pruebas);
+        preguntar = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || pruebas && getIntent().getBooleanExtra("preguntar", false);
         crearWeb();
-        if (estado == null) recoger(getIntent());
+        if (estado == null) {
+            recoger(getIntent());
+            avisarSiEsViejo();
+        }
+    }
+
+    private void avisarSiEsViejo() {
+        PackageInfo motor = WebView.getCurrentWebViewPackage();
+        try {
+            if (motor == null || Integer.parseInt(motor.versionName.split("\\.")[0]) >= MOTOR) return;
+        } catch (NumberFormatException e) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Falta una actualización")
+                .setMessage("Este móvil tiene un motor web antiguo y Taller JOY puede verse mal. Se actualiza gratis desde Play Store.")
+                .setPositiveButton("Actualizar", (d, w) -> abrir(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://play.google.com/store/apps/details?id=" + motor.packageName)), "No encuentro Play Store."))
+                .setNegativeButton("Seguir así", null)
+                .show();
     }
 
     private void crearWeb() {
@@ -283,8 +307,7 @@ public class MainActivity extends Activity {
         } else if (que == CREAR && bien && datos.getData() != null) {
             Uri u = datos.getData();
             try (OutputStream o = getContentResolver().openOutputStream(u)) {
-                copiar(salida, o);
-                ultimo = u;
+                copiar(ultimo, o);
                 web.evaluateJavascript("App.guardado(" + JSONObject.quote(nombre(u)) + ")", null);
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "al guardar", e);
@@ -301,6 +324,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    static String formato(String nombre) {
+        return nombre.toLowerCase(Locale.ROOT).endsWith(".zip") ? "application/zip" : "application/octet-stream";
+    }
+
     /** Lo que la página puede pedir: ver enAndroid() en nube.js. */
     private class Puente {
         private OutputStream out;
@@ -308,8 +335,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public synchronized void empezar() throws IOException {
             if (out != null) out.close();
-            salida = new File(getCacheDir(), "salida");
-            out = new FileOutputStream(salida);
+            File carpeta = Archivos.carpeta(MainActivity.this);
+            if (!carpeta.isDirectory() && !carpeta.mkdirs()) throw new IOException("sin sitio");
+            out = new FileOutputStream(new File(carpeta, ".a-medias"));
         }
 
         @JavascriptInterface
@@ -322,15 +350,20 @@ public class MainActivity extends Activity {
         public synchronized String guardar(String nombre) throws IOException {
             out.close();
             out = null;
-            salidaNombre = nombre.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").trim();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return enDescargas();
+            File carpeta = Archivos.carpeta(MainActivity.this), medias = new File(carpeta, ".a-medias");
+            File f = new File(carpeta, nombre.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]|^\\.+", " ").trim());
+            long ayer = System.currentTimeMillis() - 24 * 3600 * 1000L; // los de hoy pueden estar aún leyéndose en otra app
+            File[] antes = carpeta.listFiles();
+            if (antes != null) for (File a : antes) if (a.lastModified() < ayer && !a.delete()) Log.w(TAG, "no se borra " + a);
+            if (!medias.renameTo(f)) return null;
+            ultimo = f;
+            if (!preguntar) return enDescargas(f);
             runOnUiThread(() -> {
-                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType(formato(salidaNombre))
-                        .putExtra(Intent.EXTRA_TITLE, salidaNombre);
                 try {
-                    startActivityForResult(i, CREAR);
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType(formato(f.getName()))
+                            .putExtra(Intent.EXTRA_TITLE, f.getName()), CREAR);
                 } catch (ActivityNotFoundException e) {
                     Toast.makeText(MainActivity.this, "No se ha podido guardar.", Toast.LENGTH_LONG).show();
                 }
@@ -340,27 +373,26 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void compartir() {
-            Uri u = ultimo;
-            if (u == null) return;
+            File f = ultimo;
+            if (f == null || !f.exists()) return;
             runOnUiThread(() -> {
+                Uri u = Archivos.direccion(f);
                 Intent i = new Intent(Intent.ACTION_SEND)
-                        .setType(formato(salidaNombre))
+                        .setType(formato(f.getName()))
                         .putExtra(Intent.EXTRA_STREAM, u)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                i.setClipData(ClipData.newRawUri(salidaNombre, u));
-                abrir(Intent.createChooser(i, null), "No hay ninguna app para compartirlo.");
+                i.setClipData(ClipData.newRawUri(f.getName(), u));
+                Intent menu = Intent.createChooser(i, null);
+                menu.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[]{getComponentName()}); // no a sí misma
+                abrir(menu, "No hay ninguna app para compartirlo.");
             });
         }
 
-        private String formato(String nombre) {
-            return nombre.toLowerCase(Locale.ROOT).endsWith(".zip") ? "application/zip" : "application/octet-stream";
-        }
-
-        private String enDescargas() {
+        private String enDescargas(File f) {
             ContentResolver r = getContentResolver();
             ContentValues v = new ContentValues();
-            v.put(MediaStore.MediaColumns.DISPLAY_NAME, salidaNombre);
-            v.put(MediaStore.MediaColumns.MIME_TYPE, formato(salidaNombre));
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, f.getName());
+            v.put(MediaStore.MediaColumns.MIME_TYPE, formato(f.getName()));
             v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Taller JOY");
             v.put(MediaStore.MediaColumns.IS_PENDING, 1);
             Uri u = null;
@@ -368,12 +400,11 @@ public class MainActivity extends Activity {
                 u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (u == null) throw new IOException("Descargas no responde");
                 try (OutputStream o = r.openOutputStream(u)) {
-                    copiar(salida, o);
+                    copiar(f, o);
                 }
                 v.clear();
                 v.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 r.update(u, v, null, null);
-                ultimo = u;
                 return nombre(u);
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "al guardar en Descargas", e);

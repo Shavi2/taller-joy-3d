@@ -8,7 +8,9 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 import urllib.request
+import xml.etree.ElementTree as ET
 
 import websocket
 
@@ -82,6 +84,32 @@ class Pagina:
         time.sleep(0.7)
 
 
+def pulsa(texto, segundos=15):
+    """Toca en la pantalla el primer elemento con ese texto: para las pantallas del propio Android."""
+    fin = time.time() + segundos
+    while time.time() < fin:
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        try:
+            for e in ET.fromstring(adb("shell", "cat", "/sdcard/ui.xml")).iter("node"):
+                if texto.lower() in (e.get("text", "").lower(), e.get("content-desc", "").lower()):
+                    a, b, c, d = map(int, re.findall(r"\d+", e.get("bounds")))
+                    adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+                    time.sleep(2)
+                    return True
+        except ET.ParseError:
+            pass
+        time.sleep(1)
+    return False
+
+
+def en_pantalla():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    try:
+        return [t for e in ET.fromstring(adb("shell", "cat", "/sdcard/ui.xml")).iter("node") for t in (e.get("text"), e.get("content-desc")) if t]
+    except ET.ParseError:
+        return []
+
+
 def abre(*extra):
     return adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", *extra)
 
@@ -95,120 +123,165 @@ def cama(p, modelo):
     p.espera("!document.querySelector('#f-d').textContent.includes('Calculando')")
 
 
-# 1. La versión que se publica se instala y arranca
-print(adb("install", "-r", sys.argv[2]))
-print(abre())
-time.sleep(8)
-ok(APP in arriba(), "la versión firmada se abre: " + arriba())
-ok("INTERNET" not in adb("shell", "dumpsys", "package", APP), "no pide permiso de internet")
-foto("0-publicada")
-adb("uninstall", APP)
+def registro():
+    """Lo que ha escrito la app en el registro de Android."""
+    r = adb("logcat", "-d")
+    for linea in [x for x in r.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|AndroidRuntime|Config changes|am_proc_died|has died.*tallerjoy", x)][-40:]:
+        print("   ", linea[:300])
+    return r
 
-# 2. La de pruebas, por dentro
-print(adb("install", "-r", sys.argv[1]))
-abre()
-p = Pagina()
-print(p.js("navigator.userAgent"))
-p.espera("!document.querySelector('#f-d').textContent.includes('Calculando')")
-ok(p.js("!App.view.dead"), "hay gráficos 3D")
-ok(p.js("S.conWorker"), "la geometría va en segundo plano")
-ok(p.js("document.fonts.load('800 20px \"M PLUS Rounded 1c\"','Año').then(f=>f.length)") > 0 and p.js("document.fonts.load('20px \"Titan One\"','Año').then(f=>f.length)") > 0, "las letras van dentro")
-fuera = p.js("performance.getEntriesByType('resource').map(r=>r.name).filter(n=>!n.startsWith(location.origin)&&!n.startsWith('blob:')&&!n.startsWith('data:'))")
-ok(not fuera, f"no pide nada a internet: {fuera}")
-time.sleep(2)
-foto("1-buscar")
 
-# 3. Crear con el dedo
-p.toca("#tab-crear")
-p.toca('.tile[data-i="0"]')
-ok(p.js("App.nodes.length") == 1, "tocar una forma la añade")
-foto("2-crear")
-p.toca("[data-do=imagen]")
-time.sleep(3)
-quien = arriba()
-ok(APP not in quien, "elegir imagen abre el selector: " + quien)
-foto("3-selector")
-adb("shell", "input", "keyevent", "4")
-time.sleep(2)
-p.toca("[data-do=imagen]")
-time.sleep(3)
-ok(APP not in arriba(), "y se puede volver a abrir después de cancelar")
-adb("shell", "input", "keyevent", "4")
-time.sleep(2)
+def pasos():
+    # 1. La versión que se publica se instala y arranca
+    print(adb("install", "-r", sys.argv[2]))
+    print(abre())
+    time.sleep(8)
+    ok(APP in arriba(), "la versión firmada se abre: " + arriba())
+    ok("INTERNET" not in adb("shell", "dumpsys", "package", APP), "no pide permiso de internet")
+    foto("0-publicada")
+    adb("uninstall", APP)
 
-# 4. Un modelo de bloques hasta Descargas
-cama(p, "coche-bloques")
-time.sleep(1)
-foto("4-coche")
-p.toca("#f-pr")
-p.espera("App.tab==='imprimir' && App.printState().camas.length===5")
-time.sleep(2)
-foto("5-imprimir")
-p.toca("#i-dl")
-ok(p.espera("document.querySelector('#toast').innerText.includes('Guardado «')", 40), "aviso: " + str(p.js("document.querySelector('#toast').innerText")).replace("\n", " "))
-foto("6-guardado")
-print(adb("shell", "ls -l '/sdcard/Download/Taller JOY/'"))
-adb("pull", "/sdcard/Download/Taller JOY/bloques gris.stl", "gris.stl")
-d = pathlib.Path("gris.stl").read_bytes() if pathlib.Path("gris.stl").exists() else b""
-ok(len(d) > 84 and len(d) == 84 + 50 * int.from_bytes(d[80:84], "little"), f"el STL está entero en Descargas: {len(d)} bytes")
-p.toca("#toast button")
-time.sleep(3)
-quien = arriba()
-ok(APP not in quien, "compartir abre el menú de Android: " + quien)
-foto("7-compartir")
-adb("shell", "input", "keyevent", "4")
-time.sleep(2)
-p.toca("#i-zip")
-p.espera("document.querySelector('#toast').innerText.includes('.zip')", 40)
-ok("Coche de bloques.zip" in adb("shell", "ls '/sdcard/Download/Taller JOY/'"), "y el ZIP con todas las camas")
+    # 2. La de pruebas, por dentro
+    print(adb("install", "-r", sys.argv[1]))
+    abre()
+    p = Pagina()
+    print(p.js("navigator.userAgent"))
+    p.espera("!document.querySelector('#f-d').textContent.includes('Calculando')")
+    ok(p.js("!App.view.dead"), "hay gráficos 3D")
+    ok(p.js("S.conWorker"), "la geometría va en segundo plano")
+    ok(p.js("document.fonts.load('800 20px \"M PLUS Rounded 1c\"','Año').then(f=>f.length)") > 0 and p.js("document.fonts.load('20px \"Titan One\"','Año').then(f=>f.length)") > 0, "las letras van dentro")
+    fuera = p.js("performance.getEntriesByType('resource').map(r=>r.name).filter(n=>!n.startsWith(location.origin)&&!n.startsWith('blob:')&&!n.startsWith('data:'))")
+    ok(not fuera, f"no pide nada a internet: {fuera}")
+    time.sleep(2)
+    foto("1-buscar")
 
-# 5. Abrir un STL desde otra app
-fila = re.search(r"_id=(\d+), _display_name=bloques gris\.stl", adb("shell", "content query --uri content://media/external/downloads --projection _id:_display_name"))
-ok(bool(fila), "el archivo aparece en la lista de Descargas")
-if fila:
-    abre("-a", "android.intent.action.VIEW", "-d", f"content://media/external/downloads/{fila[1]}", "-t", "model/stl", "--grant-read-uri-permission")
-    ok(p.espera("App.nodes.length===1 && App.nodes[0].t==='mesh' && App.tab==='imprimir'", 40), "abrir un STL desde otra app: " + str(p.js("App.name+' · '+document.querySelector('#p-imprimir').innerText.slice(0,60)")).replace("\n", " "))
-ok(APP in adb("shell", "cmd package query-activities --brief -a android.intent.action.VIEW -d content://algo/x -t model/stl"), "sale en «Abrir con»")
+    # 3. Crear con el dedo
+    p.toca("#tab-crear")
+    p.toca('.tile[data-i="0"]')
+    ok(p.js("App.nodes.length") == 1, "tocar una forma la añade")
+    foto("2-crear")
+    p.toca("[data-do=imagen]")
+    time.sleep(3)
+    quien = arriba()
+    ok(APP not in quien, "elegir imagen abre el selector: " + quien)
+    foto("3-selector")
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
+    p.toca("[data-do=imagen]")
+    time.sleep(3)
+    ok(APP not in arriba(), "y se puede volver a abrir después de cancelar")
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
 
-# 6. Guardar en Mis modelos y no perder nada al cerrar
-cama(p, "pato-bloques")
-p.js("App.take('crear')")
-p.espera("App.tab==='crear' && App.nodes.length===14")
-p.toca("#b-save")
-ok(p.espera("document.querySelector('#toast').innerText.includes('Mis modelos')", 40), "guardar en Mis modelos")
-adb("shell", "input", "keyevent", "4")
-time.sleep(1)
-ok(p.js("App.tab") == "buscar", "Atrás vuelve a Buscar")
-adb("shell", "input", "keyevent", "4")
-time.sleep(2)
-ok(APP not in arriba(), "y otra vez Atrás sale: " + arriba())
-adb("shell", "am", "force-stop", APP)
-abre()
-p = Pagina()
-ok(p.js("App.nodes.length") == 14 and p.js("App.LS.get('mis',[]).length") == 1, "tras cerrar la app siguen el diseño y los modelos guardados")
+    # 4. Un modelo de bloques hasta Descargas
+    cama(p, "coche-bloques")
+    time.sleep(1)
+    foto("4-coche")
+    p.toca("#f-pr")
+    p.espera("App.tab==='imprimir' && App.printState().camas.length===5")
+    time.sleep(2)
+    foto("5-imprimir")
+    p.toca("#i-dl")
+    ok(p.espera("document.querySelector('#toast').innerText.includes('Guardado «')", 40), "aviso: " + str(p.js("document.querySelector('#toast').innerText")).replace("\n", " "))
+    foto("6-guardado")
+    print(adb("shell", "ls -l '/sdcard/Download/Taller JOY/'"))
+    adb("pull", "/sdcard/Download/Taller JOY/bloques gris.stl", "gris.stl")
+    d = pathlib.Path("gris.stl").read_bytes() if pathlib.Path("gris.stl").exists() else b""
+    ok(len(d) > 84 and len(d) == 84 + 50 * int.from_bytes(d[80:84], "little"), f"el STL está entero en Descargas: {len(d)} bytes")
+    p.toca("#toast button")
+    time.sleep(3)
+    quien = arriba()
+    ok(APP not in quien, "compartir abre el menú de Android: " + quien)
+    visto = en_pantalla()
+    ok(any("bloques gris.stl" in t for t in visto) and "Taller JOY" not in visto, f"con el nombre del archivo y sin ofrecerse a sí misma: {visto[:14]}")
+    foto("7-compartir")
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
+    p.toca("#i-zip")
+    p.espera("document.querySelector('#toast').innerText.includes('.zip')", 40)
+    ok("Coche de bloques.zip" in adb("shell", "ls '/sdcard/Download/Taller JOY/'"), "y el ZIP con todas las camas")
 
-# 7. Tumbado y en oscuro
-adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-adb("shell", "settings", "put", "system", "user_rotation", "1")
-time.sleep(3)
-p.js("App.show('crear')")
-time.sleep(2)
-ok(p.js("innerWidth>innerHeight && App.nodes.length===14"), "al girar el móvil no se pierde nada")
-foto("8-tumbado")
-adb("shell", "settings", "put", "system", "user_rotation", "0")
-adb("shell", "cmd", "uimode", "night", "yes")
-adb("shell", "am", "force-stop", APP)
-abre()
-p = Pagina()
-p.js("App.show('imprimir')")
-p.espera("App.printState().camas.length>0")
-time.sleep(2)
-ok(p.js("matchMedia('(prefers-color-scheme:dark)').matches"), "sigue el modo oscuro del móvil")
-foto("9-oscuro")
+    # 5. Abrir un STL desde otra app
+    fila = re.search(r"_id=(\d+), _display_name=bloques gris\.stl", adb("shell", "content query --uri content://media/external/downloads --projection _id:_display_name"))
+    ok(bool(fila), "el archivo aparece en la lista de Descargas")
+    if fila:
+        abre("-a", "android.intent.action.VIEW", "-d", f"content://media/external/downloads/{fila[1]}", "-t", "model/stl", "--grant-read-uri-permission")
+        ok(p.espera("App.nodes.length===1 && App.nodes[0].t==='mesh' && App.tab==='imprimir'", 40), "abrir un STL desde otra app: " + str(p.js("App.name+' · '+document.querySelector('#p-imprimir').innerText.slice(0,60)")).replace("\n", " "))
+    ok(APP in adb("shell", "cmd package query-activities --brief -a android.intent.action.VIEW -d content://algo/x -t model/stl"), "sale en «Abrir con»")
 
-registro = adb("logcat", "-d")
-ok("FATAL EXCEPTION" not in registro, "ningún cierre inesperado")
-for linea in [x for x in registro.splitlines() if re.search(r"\sE\s+TallerJOY|FATAL|AndroidRuntime", x)][:40]:
-    print("   ", linea)
+    p.js("App.load([],{fresh:true,name:''});App.show('crear');App.seg('pal')")
+    time.sleep(1)
+    p.toca("[data-do=archivo]")
+    time.sleep(3)
+    print("    selector:", en_pantalla()[:25])
+    ok(pulsa("bloques gris.stl") and p.espera("App.nodes.length===1 && App.nodes[0].t==='mesh' && App.tab==='imprimir'", 40), "«Archivo 3D» abre un STL elegido en el móvil: " + str(p.js("App.name")))
+    p.js("App.show('buscar')")
+    p.js("(()=>{const q=document.querySelector('#q');q.value='dinosaurio';q.dispatchEvent(new Event('input',{bubbles:true}))})()")
+    p.espera("document.querySelector('.sitios a')")
+    p.toca(".sitios a:nth-child(2)")
+    time.sleep(4)
+    ok(APP not in arriba(), "los enlaces se abren en el navegador: " + arriba())
+    adb("shell", "am", "force-stop", "com.android.chrome")
+    p.js("(()=>{const q=document.querySelector('#q');q.value='';q.dispatchEvent(new Event('input',{bubbles:true}))})()")
+    abre()
+
+    # 6. Guardar en Mis modelos y no perder nada al cerrar
+    cama(p, "pato-bloques")
+    p.js("App.take('crear')")
+    p.espera("App.tab==='crear' && App.nodes.length===14")
+    p.toca("#b-save")
+    ok(p.espera("document.querySelector('#toast').innerText.includes('Mis modelos')", 40), "guardar en Mis modelos")
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1)
+    ok(p.js("App.tab") == "buscar", "Atrás vuelve a Buscar")
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
+    ok(APP not in arriba(), "y otra vez Atrás sale: " + arriba())
+    adb("shell", "am", "force-stop", APP)
+    abre()
+    p = Pagina()
+    ok(p.js("App.nodes.length") == 14 and p.js("App.LS.get('mis',[]).length") == 1, "tras cerrar la app siguen el diseño y los modelos guardados")
+
+    # 7. Modo oscuro, en marcha: la app no se reinicia ni pierde la vista
+    p.js("App.show('imprimir');self.marca=1")
+    adb("shell", "cmd", "uimode", "night", "yes")
+    time.sleep(3)
+    ok(p.js("self.marca===1 && App.tab==='imprimir' && matchMedia('(prefers-color-scheme:dark)').matches"), "sigue el modo oscuro del móvil sin reiniciarse")
+    foto("8-oscuro")
+    adb("shell", "cmd", "uimode", "night", "no")
+
+    # 8. En Android 8 y 9 no hay carpeta directa: pregunta dónde guardar
+    adb("shell", "am", "force-stop", APP)
+    abre("--ez", "preguntar", "true")
+    p = Pagina()
+    cama(p, "dado")
+    p.js("App.take('imprimir')")
+    p.espera("App.tab==='imprimir' && App.printState().camas.length===1")
+    time.sleep(1)
+    p.toca("#i-dl")
+    time.sleep(3)
+    foto("9-preguntar")
+    print("    pantalla:", en_pantalla()[:25])
+    ok(pulsa("Save") and p.espera("document.querySelector('#toast').innerText.includes('Guardado «Dado')", 30), "preguntando dónde: " + str(p.js("document.querySelector('#toast').innerText")).replace("\n", " "))
+
+    # 9. Tumbado, al final: el emulador de GitHub se cierra a veces al girar
+    adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+    p.js("App.show('crear')")
+    adb("shell", "settings", "put", "system", "user_rotation", "1")
+    time.sleep(4)
+    if adb("get-state") == "device":
+        ok(p.js("innerWidth>innerHeight && App.tab==='crear' && App.nodes.length===1"), "al girar el móvil no se pierde nada")
+        foto("91-tumbado")
+    else:
+        print("--  sin comprobar: el emulador se ha cerrado al girar")
+
+
+try:
+    pasos()
+except Exception as e:  # que siempre se vea qué ha pasado en el móvil
+    ok(False, f"la prueba se ha cortado: {type(e).__name__}: {e}")
+    traceback.print_exc()
+if adb("get-state") == "device":
+    ok("FATAL EXCEPTION" not in registro(), "ningún cierre inesperado")
 print("fallos:", fallos)
 sys.exit(fallos > 0)

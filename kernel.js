@@ -1323,8 +1323,15 @@ async function job(q) {
   throw new Error('trabajo desconocido');
 }
 /* Cualquier archivo de modelo → [{name, mesh, open, filled}] */
+/* Formato del archivo: por su extensión y, si no la trae, por lo que hay dentro */
+function formato(name, buf) {
+  const ext = (/\.([a-z0-9]+)$/i.exec(name) || ['', ''])[1].toLowerCase(), u = new Uint8Array(buf); if (['stl', 'obj', '3mf', 'zip'].includes(ext)) return ext;
+  if (u.length > 30 && u[0] === 80 && u[1] === 75 && u[2] === 3) return zipList(buf).some(f => /3dmodel\.model$/i.test(f.name)) ? '3mf' : 'zip';
+  if (u.length > 84 && u.length === 84 + 50 * new DataView(buf).getUint32(80, true)) return 'stl';
+  const t = txt(u.subarray(0, 4000)); return /^\s*solid\b/.test(t) ? 'stl' : /^\s*v\s+-?[\d.]/m.test(t) ? 'obj' : '';
+}
 async function readFile(name, buf) {
-  const ext = (/\.([a-z0-9]+)$/i.exec(name) || ['', ''])[1].toLowerCase(), base = name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, ''), out = [];
+  const ext = formato(name, buf), base = name.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, ''), out = [];
   const put = (n, m) => { const r = repair(m); if (r.mesh.t.length) out.push({ name: n, mesh: r.mesh, open: r.open, filled: r.filled }); };
   if (ext === 'stl') put(base, parseSTL(buf));
   else if (ext === 'obj') put(base, parseOBJ(txt(new Uint8Array(buf))));
